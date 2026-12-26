@@ -90,6 +90,7 @@ export async function createRelayShortcut(
     );
 
     const ps = [
+      "$ProgressPreference = 'SilentlyContinue';",
       "$ws = New-Object -ComObject WScript.Shell;",
       `$sc = $ws.CreateShortcut('${lnkEsc}');`,
       `$sc.TargetPath = '${nodeEsc}';`,
@@ -99,9 +100,10 @@ export async function createRelayShortcut(
       "$sc.Save();",
     ].join(" ");
 
+    const encoded = Buffer.from(ps, "utf16le").toString("base64");
     await execFileAsync(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", ps],
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
       { windowsHide: true },
     );
     return { cliId: opts.adapter.id, path: fullPath, created: true };

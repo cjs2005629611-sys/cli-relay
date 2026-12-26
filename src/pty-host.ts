@@ -85,7 +85,7 @@ function createOutputRecorder(
 function createUserInputTracker(redact = true) {
   let currentLine = "";
   const lines: string[] = [];
-  let inEscape = false;
+  let escState: "normal" | "esc" | "csi" | "ss3" = "normal";
 
   const flush = () => {
     const trimmed = currentLine.trim();
@@ -101,12 +101,22 @@ function createUserInputTracker(redact = true) {
       for (let i = 0; i < str.length; i++) {
         const ch = str[i];
         const code = ch.charCodeAt(0);
-        if (ch === "\x1b") {
-          inEscape = true;
+        if (escState === "esc") {
+          if (ch === "[") escState = "csi";
+          else if (ch === "O") escState = "ss3";
+          else escState = "normal";
           continue;
         }
-        if (inEscape) {
-          if (code >= 0x40 && code <= 0x7e) inEscape = false;
+        if (escState === "csi") {
+          if (code >= 0x40 && code <= 0x7e) escState = "normal";
+          continue;
+        }
+        if (escState === "ss3") {
+          escState = "normal";
+          continue;
+        }
+        if (ch === "\x1b") {
+          escState = "esc";
           continue;
         }
         if (ch === "\r" || ch === "\n") {

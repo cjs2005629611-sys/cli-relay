@@ -546,9 +546,12 @@ test("交互式 ConPTY 自动捕获用户键入的指令（含退格/方向键�
 
     assert.equal(res.status, "completed");
     assert.equal(res.hopsExecuted, 2);
+    // Verify captured userInputLines handled backspace + arrow-key escape + secret redaction cleanly
+    assert.ok(res.session.originalPrompt.includes("fix bug"));
+    assert.ok(!res.session.originalPrompt.includes("fix bugX"));
+    assert.ok(!res.session.originalPrompt.includes("sk-testsecret9999999999"));
     const handoff1 = readFileSync(res.session.steps[0].handoffPath, "utf8");
-    assert.ok(handoff1.includes("fix bug"));
-    assert.ok(!handoff1.includes("fix bugX"));
+    assert.ok(handoff1.includes("## 1.5 用户本轮在交互终端中输入的指令记录\n1. fix bug\n"));
     assert.ok(!handoff1.includes("sk-testsecret9999999999"));
     assert.ok(handoff1.includes("[REDACTED_API_KEY]"));
   } finally {

@@ -45,11 +45,13 @@ export function sendNonBlockingNotice(opts: NotifyOptions): void {
         "Start-Sleep -Seconds 6;",
         "$n.Dispose();",
       ].join(" ");
+      const encoded = Buffer.from(script, "utf16le").toString("base64");
       const child = spawn(
         "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script],
+        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
         { stdio: "ignore", detached: true, windowsHide: true },
       );
+      child.on("error", () => {});
       child.unref();
     } else if (process.platform === "darwin") {
       const esc = (s: string) => s.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
@@ -58,12 +60,14 @@ export function sendNonBlockingNotice(opts: NotifyOptions): void {
         ["-e", `display notification "${esc(safeMessage)}" with title "${esc(safeTitle)}"`],
         { stdio: "ignore", detached: true },
       );
+      child.on("error", () => {});
       child.unref();
     } else {
       const child = spawn("notify-send", [safeTitle, safeMessage], {
         stdio: "ignore",
         detached: true,
       });
+      child.on("error", () => {});
       child.unref();
     }
   } catch {

@@ -57,15 +57,17 @@ test("无损快捷方式：仅创建带 (Relay) 后缀的独立快捷方式，�
     if (process.platform === "win32") {
       const esc = escapePowerShellSingleQuoted(r2.path);
       const inspectPs = [
+        "$ProgressPreference = 'SilentlyContinue';",
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;",
         "$ws = New-Object -ComObject WScript.Shell;",
         `$sc = $ws.CreateShortcut('${esc}');`,
         "@{ target=$sc.TargetPath; args=$sc.Arguments; cwd=$sc.WorkingDirectory } | ConvertTo-Json -Compress",
       ].join(" ");
+      const encoded = Buffer.from(inspectPs, "utf16le").toString("base64");
       const meta = JSON.parse(
         execFileSync(
           "powershell.exe",
-          ["-NoProfile", "-NonInteractive", "-Command", inspectPs],
+          ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
           { encoding: "utf8", windowsHide: true },
         ).trim(),
       );
