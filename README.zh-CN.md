@@ -27,7 +27,7 @@
 ## 效果一览
 
 <div align="center">
-  <img src="./assets/demo-flow.svg" alt="cli-relay 交互式终端接力流程演示" width="95%" />
+  <img src="./assets/demo.gif" alt="cli-relay 动态演示：Codex 撞 429 → 0 Token 打包现场 → 选 Antigravity 同目录无缝收尾" width="95%" />
 </div>
 
 直接双击桌面独立的 `(Relay)` 快捷方式（`Codex CLI (Relay)`、`Antigravity CLI (Relay)`、`Claude Code (Relay)`），照常使用原生 CLI 交互界面，**零学习成本、不改变日常习惯**：

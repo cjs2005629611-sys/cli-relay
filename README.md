@@ -27,7 +27,7 @@
 ## See It in Action
 
 <div align="center">
-  <img src="./assets/demo-flow.svg" alt="cli-relay interactive terminal handoff flow" width="95%" />
+  <img src="./assets/demo.gif" alt="cli-relay animated terminal handoff demo: Codex hits 429 → 0-token bundle → pick Antigravity → finish seamlessly" width="95%" />
 </div>
 
 Double-click your desktop shortcut (`Codex CLI (Relay)`, `Antigravity CLI (Relay)`, `Claude Code (Relay)`) and use your favorite AI CLI's **native interactive TUI** exactly as you always do:

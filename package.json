@@ -48,6 +48,7 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test test/*.test.js",
+    "prepublishOnly": "npm test",
     "doctor": "npm run build && node dist/cli.js doctor",
     "status": "npm run build && node dist/cli.js status"
   },
