@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 440" width="1100" height="440" role="img" aria-label="cli-relay interactive terminal handoff demonstration">
+  <defs>
+    <linearGradient id="termBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Terminal Frame -->
+  <rect width="1100" height="440" rx="16" fill="url(#termBg)" stroke="#30363D" stroke-width="1.5"/>
+  <!-- Title Bar -->
+  <path d="M 16 1 H 1084 A 15 15 0 0 1 1099 16 V 40 H 1 V 16 A 15 15 0 0 1 16 1 Z" fill="#161B22"/>
+  <line x1="1" y1="40" x2="1099" y2="40" stroke="#30363D" stroke-width="1"/>
+  <circle cx="26" cy="21" r="6" fill="#FF5F56"/>
+  <circle cx="46" cy="21" r="6" fill="#FFBD2E"/>
+  <circle cx="66" cy="21" r="6" fill="#27C93F"/>
+  <text x="550" y="25" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#8B949E">Codex CLI (Relay) — ~/projects/my-app</text>
+
+  <!-- Terminal Content -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5">
+    <text x="26" y="72" fill="#7DD3FC">[cli-relay]</text>
+    <text x="122" y="72" fill="#94A3B8">Step 1 started Codex CLI (Press Ctrl+] anytime to pack &amp; hand off)</text>
+
+    <text x="26" y="102" fill="#E2E8F0">&gt; Refactor auth middleware and add unit tests</text>
+    <text x="26" y="126" fill="#86EFAC">  ✓ Updated src/auth/middleware.ts (+64 -18)</text>
+    <text x="26" y="148" fill="#86EFAC">  ✓ Created test/auth.test.ts</text>
+    <text x="26" y="172" fill="#FCA5A5">  ✗ Error: HTTP 429 Too Many Requests — You've hit your usage limit.</text>
+
+    <!-- Separator Box -->
+    <rect x="24" y="192" width="1052" height="172" rx="10" fill="#161B22" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="42" y="218" fill="#FBBF24" font-weight="700">⚠ codex hit usage limit — Complete workspace context packed at 0 tokens!</text>
+    <text x="42" y="240" fill="#94A3B8">  Bundle: ~/.cli-relay/sessions/my-app-a1b2c3d4/.../handoff-1.md (2 changed files)</text>
+    <line x1="42" y1="252" x2="1056" y2="252" stroke="#30363D" stroke-width="1"/>
+
+    <text x="42" y="276" fill="#34D399" font-weight="700">  [1] Switch to agy       </text>
+    <text x="278" y="276" fill="#E2E8F0">(Antigravity CLI · Remaining ~88.9% · Resets 22:05Z)</text>
+
+    <text x="42" y="300" fill="#93C5FD" font-weight="700">  [2] Switch to claude    </text>
+    <text x="278" y="300" fill="#CBD5E1">(Claude Code · Quota unknown)</text>
+
+    <text x="42" y="324" fill="#94A3B8">  [q] Save &amp; exit         (Resume anytime via `cli-relay resume`)</text>
+
+    <text x="42" y="352" fill="#F8FAFC">Select CLI number or name: </text>
+    <text x="266" y="352" fill="#34D399" font-weight="700">1 ↵</text>
+
+    <!-- Step 2 -->
+    <text x="26" y="394" fill="#7DD3FC">[cli-relay]</text>
+    <text x="122" y="394" fill="#94A3B8">Step 2 started Antigravity CLI with full handoff-1.md in ~/projects/my-app</text>
+    <text x="26" y="418" fill="#34D399">✔ Verified existing edits in src/auth/middleware.ts — finished remaining tests (14/14 passed)!</text>
+  </g>
+</svg>

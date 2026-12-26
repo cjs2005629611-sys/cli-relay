@@ -1,0 +1,62 @@
+{
+  "name": "cli-relay",
+  "version": "1.0.0",
+  "description": "Universal quota-aware handoff relay for AI coding CLIs (Codex, Antigravity, Claude Code, Gemini CLI, OpenCode, Aider, Copilot & custom CLIs) — 0-token full context transfer",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "ai-cli",
+    "codex",
+    "claude-code",
+    "antigravity",
+    "gemini-cli",
+    "aider",
+    "opencode",
+    "copilot",
+    "quota",
+    "rate-limit",
+    "handoff",
+    "conpty",
+    "terminal",
+    "developer-tools"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cjs2005629611-sys/cli-relay.git"
+  },
+  "homepage": "https://github.com/cjs2005629611-sys/cli-relay#readme",
+  "bugs": {
+    "url": "https://github.com/cjs2005629611-sys/cli-relay/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "cli-relay": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/engine.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.js",
+    "doctor": "npm run build && node dist/cli.js doctor",
+    "status": "npm run build && node dist/cli.js status"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "1.2.0-beta.19",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "typescript": "5.9.3"
+  }
+}

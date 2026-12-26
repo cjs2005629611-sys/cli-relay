@@ -1,0 +1,205 @@
+<div align="center">
+
+<img src="./assets/hero.svg" alt="cli-relay — Universal AI CLI Quota Monitor and Zero-Token Handoff Relay" width="100%" />
+
+<p align="center">
+  <strong>English</strong> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/cjs2005629611-sys/cli-relay/actions/workflows/ci.yml"><img src="https://github.com/cjs2005629611-sys/cli-relay/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <a href="https://github.com/cjs2005629611-sys/cli-relay/releases"><img src="https://img.shields.io/github/v/release/cjs2005629611-sys/cli-relay?color=38bdf8" alt="Release" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-34d399.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D22.0.0-brightgreen.svg" alt="Node >= 22" />
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-818cf8.svg" alt="Cross Platform" />
+  <img src="https://img.shields.io/badge/handoff%20cost-0%20Tokens-f59e0b.svg" alt="0-Token Handoff" />
+</p>
+
+<h3>
+  Hit a usage limit in Codex, Claude Code, or Antigravity?<br/>
+  Hand off your entire workspace &amp; conversation to any other AI CLI in 1 keypress — <b>0 tokens wasted, 0 workflow disruption</b>.
+</h3>
+
+</div>
+
+---
+
+## See It in Action
+
+<div align="center">
+  <img src="./assets/demo-flow.svg" alt="cli-relay interactive terminal handoff flow" width="95%" />
+</div>
+
+Double-click your desktop shortcut (`Codex CLI (Relay)`, `Antigravity CLI (Relay)`, `Claude Code (Relay)`) and use your favorite AI CLI's **native interactive TUI** exactly as you always do:
+
+1. **Before launch (`≤ 10%` remaining)**: Asks upfront and displays all installed CLIs with live quota/status so you can stay or switch immediately.
+2. **Mid-task (`≤ 10%` remaining)**: **Never pauses or kills your active task** — fires a non-blocking desktop/terminal alert so you can finish cleanly (or press `Ctrl+]` anytime to hand off early).
+3. **On hard limit (`0% / HTTP 429 / usage limit`)**: Locally packs the **complete context at 0 tokens** (original goal + interactive prompts + full `git diff` / file delta + ANSI-cleaned, secret-redacted logs), pauses cleanly, and lets you pick the next CLI by number to continue in the **exact same terminal window & working directory**.
+
+---
+
+## Why `cli-relay`?
+
+| Pain Point | Without `cli-relay` | With `cli-relay` |
+|---|---|---|
+| **Daily launch friction** | Must remember custom wrapper commands every time | **Double-click native `(Relay)` desktop shortcut** — zero habit change |
+| **Mid-task 10% warning** | Either no warning until sudden death, or intrusive popups that break work | **Non-blocking alert** while your task keeps running; `Ctrl+]` switches whenever you want |
+| **Hitting `429` / `0%` mid-refactor** | Manually copy-paste terminal history, explain diffs, repeat half the work | **0-token automatic bundle** (`prompt.md` + `diff.patch` + `clean.log` + `handoff.md`) |
+| **Multi-CLI vendor lock-in** | Stuck in one vendor's quota window or complex proxy setup | **Any-to-any relay** across 7 built-in CLIs + any custom CLI via 15 lines of JSON |
+| **Windows long-prompt crashes** | Prompts over 8,191 chars crash `CreateProcessW` / `.cmd` shims fail with `EINVAL` | **Auto-unwraps npm `.cmd` shims**, uses `stdin`/`--message-file`/single-line file-reference bootstrap |
+| **Safety & Repo cleanliness** | Risky PATH hijacks, dirty `.tmp` files in repos, or leaked API keys in logs | **Zero registry edits, zero repo pollution, 11-class automatic secret redaction** |
+
+---
+
+## Core Advantages
+
+- **Zero-Friction Desktop Shortcuts**: Generates independent `<CLI> (Relay)` shortcuts (`.lnk` on Windows, `.command` on macOS, `.desktop` on Linux) without touching your original CLI shortcuts or system PATH. Remove them all anytime with one command.
+- **Complete Context, 0 Tokens Used**: Captures full `git status`, `git diff` (staged, unstaged, session commits, untracked UTF-8/CJK text files, skipping binaries), non-Git file deltas, user-typed interactive prompts, and complete disk-streamed logs — all locally at **zero LLM cost**.
+- **100% Human-in-the-Loop Control**: Never silently switches accounts or burns another subscription behind your back. Every handoff shows a live-ranked candidate menu and waits for your explicit keypress (or `q` to save and `cli-relay resume` later).
+- **Zero-Harm Security Architecture**:
+  - No Windows Registry modifications, no drivers, no admin/UAC elevation, no Visual Studio / C++ compiler required (ships prebuilt `@lydell/node-pty` N-API ConPTY/PTY binaries).
+  - Never writes a single file into your project repository (all archives live under `~/.cli-relay/sessions/`).
+  - Never reads CLI credential files (`auth.json`, keychains, etc.).
+  - Automatically redacts **11 secret classes** (Bearer tokens, JWTs, `sk-*`, `AIza*`, AWS `AKIA*`, GitHub `ghp_`/`github_pat_`, Slack `xox*`, PEM private keys, `api_key`/`password`, URL basic auth) at linear $O(N)$ speed (~7 ms per 1 MB).
+- **Universal & Future-Proof**: Ships with 7 mainstream CLIs out of the box and supports any existing or future CLI by dropping a small JSON entry into `~/.cli-relay/adapters.json` — zero source code edits.
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    A[Double-click CLI Relay Shortcut] --> B{Pre-run Quota <= 10%?}
+    B -- No / Healthy --> C[Transparent ConPTY / PTY Wrapper]
+    B -- Yes --> D[Ask User: Keep or Pick Another CLI]
+    D --> C
+    C --> E[Background Non-Blocking Quota Poller]
+    E -. Drops <= 10% .-> F[Desktop / OSC 9 Notice Only<br/>Never Kills Running Task]
+    C -- Clean Exit 0 --> G[Done ✔]
+    C -- 429 / 0% Exhausted<br/>or Ctrl+] Hotkey --> H[0-Token Complete Handoff Bundle<br/>prompt + full diff + redacted log]
+    H --> I[Interactive Candidate Menu<br/>User Picks Next CLI]
+    I -- Number / Name --> C
+    I -- q --> J[Saved for `cli-relay resume`]
+```
+
+---
+
+## Supported AI CLIs (Any-to-Any Bidirectional Relay)
+
+| CLI ID | Tool | Interactive Delivery | Headless Delivery | Built-in Quota Telemetry |
+|---|---|---|---|---|
+| `codex` | **OpenAI Codex CLI** | Positional (`-C <cwd>`) | `stdin` (`codex exec -`) | Local non-credential rollout JSONL + live TUI output |
+| `agy` | **Google Antigravity CLI** | `--prompt-interactive` | `--print` | Native 0-token `agy usage --json` (5h & weekly windows) |
+| `claude` | **Anthropic Claude Code** | Positional | `stdin` (`claude -p`) | Live 429/limit detection (extensible via custom probe) |
+| `gemini` | **Google Gemini CLI** | `-i` | `-p` | Live 429/limit detection (extensible via custom probe) |
+| `opencode` | **OpenCode CLI** | `--prompt` | `run <prompt>` | Live 429/limit detection (extensible via custom probe) |
+| `aider` | **Aider CLI** | `--message-file` | `--yes-always --message-file` | Live 429/limit detection (extensible via custom probe) |
+| `copilot` | **GitHub Copilot CLI** | `-i` | `-p` | Live 429/limit detection (extensible via custom probe) |
+| *Custom* | **Any other CLI** | `positional` / `flag` / `stdin` / `file-flag` | Same 4 modes | `command-json` or `command-regex` read-only probe |
+
+> Want to add another CLI (Cursor Agent, Cline, Goose, Qwen Code, etc.)? Copy [examples/adapters.custom.example.json](./examples/adapters.custom.example.json) into `~/.cli-relay/adapters.json` — no recompilation required.
+
+---
+
+## Quick Start (30 Seconds)
+
+**Prerequisites**: Node.js `>= 22.0.0` (verified on Node 22 & 24; zero C++ build tools needed).
+
+```bash
+# 1. Clone and install
+git clone https://github.com/cjs2005629611-sys/cli-relay.git
+cd cli-relay
+npm install
+npm run build
+
+# 2. Initialize config and run a 0-token health check
+node dist/cli.js init
+
+# 3. Create independent `(Relay)` desktop shortcuts (never touches original shortcuts!)
+node dist/cli.js shortcut create
+```
+
+*(Optional)* Link globally so you can type `cli-relay` from any folder:
+
+```bash
+npm link
+cli-relay doctor
+```
+
+Now just **double-click `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claude Code (Relay)` on your Desktop** and work as usual!
+
+---
+
+## Command Reference
+
+| Command | Description |
+|---|---|
+| `cli-relay init` | Initialize `~/.cli-relay/` config & run a 0-token system/CLI diagnostic |
+| `cli-relay doctor [--json]` | Check ConPTY health, detected CLIs, resolved binaries, and live quota |
+| `cli-relay status` | Quick overview of all registered CLIs and remaining quota |
+| `cli-relay shortcut create [cli...] [--dir <dir>] [--cwd <dir>] [--force]` | Create safe independent `(Relay)` shortcuts without altering originals |
+| `cli-relay shortcut remove [--dir <dir>]` | Cleanly remove all `(Relay)` shortcuts (never deletes original shortcuts) |
+| `cli-relay wrap <cli> [args...]` | Launch any CLI inside the transparent ConPTY/PTY wrapper |
+| `cli-relay run [--cli <id>] [--headless] "<task>"` | Run a task directly and pick the next CLI if a quota limit is hit |
+| `cli-relay handoff ["<note>"]` | Package current workspace edits started *outside* `cli-relay` and hand off to any CLI |
+| `cli-relay resume [sessionId]` | Resume a previously paused handoff session with any chosen CLI |
+| `cli-relay watch [--interval-sec 60] [--once]` | Background quota guard with desktop notifications when `≤ threshold` |
+| `cli-relay config init \| show` | Initialize or inspect `~/.cli-relay/config.json` |
+| `cli-relay sessions list \| show [id] \| clean` | Inspect or purge saved handoff bundles in `~/.cli-relay/sessions/` |
+
+### Interactive Hotkey
+
+- Press **`Ctrl+]`** (configurable to `Ctrl+\` in `config.json`) at any time inside an interactive wrapped CLI to gracefully exit the current hop, pack the full workspace & transcript locally at 0 tokens, and open the CLI picker menu.
+
+---
+
+## Configuration
+
+Edit `~/.cli-relay/config.json` (see [examples/config.example.json](./examples/config.example.json)):
+
+```json
+{
+  "lowQuotaThresholdPercent": 10,
+  "quotaPollIntervalSec": 45,
+  "quotaCacheTtlSec": 30,
+  "preferredOrder": ["codex", "agy", "claude", "gemini", "opencode", "aider", "copilot"],
+  "hotkeySwitch": "ctrl+]",
+  "desktopNotifications": true,
+  "maxHopsPerSession": 8,
+  "redactSecretsInLogs": true,
+  "maxInlinePromptChars": 3200,
+  "maxUntrackedFileBytes": 524288
+}
+```
+
+---
+
+## Honest Boundaries on Quota Visibility
+
+`cli-relay` **never fabricates percentages** and **never reads private credential files**:
+
+- **Antigravity (`agy`)**: Reads exact official 5-hour and weekly remaining percentages via `agy usage --json` (0 tokens).
+- **Codex (`codex`)**: Reads non-credential local rollout telemetry (`~/.codex/sessions/**/rate_limits`) and passively extracts live TUI output percentages; displays *"Quota unknown"* honestly when no fresh telemetry exists.
+- **Other CLIs (`claude`, `gemini`, `opencode`, `aider`, `copilot`)**: Display *"Quota unknown"* unless you attach a read-only `command-json` / `command-regex` probe in `adapters.json`, while still providing **full real-time 429/usage-limit detection, `Ctrl+]` manual handoff, and complete 0-token context packaging**.
+
+---
+
+## Development & Testing
+
+```bash
+npm test
+```
+
+The test suite covers **26 automated tests** (ConPTY end-to-end multi-hop handoff, Windows `.cmd` shim unwrapping, real `.lnk` verification with CJK paths, Git/unborn-HEAD/non-Git deltas, ReDoS performance regression, secret redaction, and full CLI subcommands). See [docs/AUDIT-AND-OPTIMIZATION-REPORT.md](./docs/AUDIT-AND-OPTIMIZATION-REPORT.md) for the full 3-round engineering audit.
+
+---
+
+## Contributing & Security
+
+- Contributions (especially new CLI adapters and quota probes!) are very welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md).
+- Security model & responsible disclosure — see [SECURITY.md](./SECURITY.md).
+- Changelog — see [CHANGELOG.md](./CHANGELOG.md).
+
+## License
+
+[MIT](./LICENSE)

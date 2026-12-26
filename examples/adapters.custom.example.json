@@ -1,0 +1,37 @@
+{
+  "adapters": [
+    {
+      "id": "my-custom-cli",
+      "displayName": "My Custom Coding CLI",
+      "command": "my-cli",
+      "versionArgs": ["--version"],
+      "interactive": {
+        "baseArgs": [],
+        "delivery": "positional"
+      },
+      "headless": {
+        "baseArgs": ["--non-interactive"],
+        "delivery": "flag",
+        "promptFlag": "-p"
+      },
+      "exhaustionPatterns": [
+        "daily quota exhausted",
+        "429"
+      ],
+      "liveQuotaPatterns": [
+        {
+          "regex": "quota left:\\s*(\\d+(?:\\.\\d+)?)%",
+          "kind": "remaining"
+        }
+      ],
+      "quotaProbe": {
+        "kind": "command-json",
+        "command": "my-cli",
+        "args": ["usage", "--json"],
+        "remainingPath": "quota.remainingPercent",
+        "timeoutMs": 8000
+      },
+      "notes": "示例：通过 20 行 JSON 接入任何市面上已存在或新出现的 CLI，无需改源码。"
+    }
+  ]
+}

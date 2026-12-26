@@ -1,0 +1,20 @@
+{
+  "lowQuotaThresholdPercent": 10,
+  "quotaPollIntervalSec": 45,
+  "quotaCacheTtlSec": 30,
+  "preferredOrder": [
+    "codex",
+    "agy",
+    "claude",
+    "gemini",
+    "opencode",
+    "aider",
+    "copilot"
+  ],
+  "hotkeySwitch": "ctrl+]",
+  "desktopNotifications": true,
+  "maxHopsPerSession": 8,
+  "redactSecretsInLogs": true,
+  "maxInlinePromptChars": 3200,
+  "maxUntrackedFileBytes": 524288
+}

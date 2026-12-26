@@ -1,0 +1,145 @@
+import { createInterface } from "node:readline/promises";
+import type { DetectedAdapter, QuotaReading } from "./types.js";
+
+export type PromptReader = (question: string) => Promise<string>;
+
+export interface SelectorPromptOptions {
+  headline: string;
+  subtitle?: string;
+  currentCliId?: string;
+  allowContinueCurrent?: boolean;
+  candidates: DetectedAdapter[];
+  preferredOrder: string[];
+  exhaustedCliIds?: Set<string>;
+  askLine?: PromptReader;
+  writeOut?: (text: string) => void;
+}
+
+export type SelectorChoice =
+  | { kind: "continue"; cliId: string }
+  | { kind: "switch"; cliId: string }
+  | { kind: "quit" };
+
+export function formatQuotaBadge(q: QuotaReading, exhausted = false): string {
+  if (exhausted) return "本轮已耗尽/限流";
+  if (q.status === "known" && q.remainingPercent !== null) {
+    const reset = q.resetAt ? ` · 重置 ${q.resetAt.replace("T", " ").slice(0, 16)}Z` : "";
+    return `剩余 ~${q.remainingPercent}%${reset}`;
+  }
+  if (q.status === "probe_error") {
+    return `余量探测失败（可手动选用）`;
+  }
+  return "余量未知";
+}
+
+export function sortCandidates(
+  candidates: DetectedAdapter[],
+  preferredOrder: string[],
+  currentCliId?: string,
+  exhaustedCliIds?: Set<string>,
+): DetectedAdapter[] {
+  const orderIndex = (id: string) => {
+    const idx = preferredOrder.indexOf(id);
+    return idx === -1 ? 999 : idx;
+  };
+  return candidates
+    .filter((c) => c.installed && c.adapter.id !== currentCliId)
+    .sort((a, b) => {
+      const aEx = Number(exhaustedCliIds?.has(a.adapter.id) ?? false);
+      const bEx = Number(exhaustedCliIds?.has(b.adapter.id) ?? false);
+      if (aEx !== bEx) return aEx - bEx;
+      const aPct = a.quota.status === "known" ? (a.quota.remainingPercent ?? -1) : -1;
+      const bPct = b.quota.status === "known" ? (b.quota.remainingPercent ?? -1) : -1;
+      // Prefer known higher quota first when both known
+      if (aPct !== -1 && bPct !== -1 && aPct !== bPct) return bPct - aPct;
+      if (aPct !== -1 && bPct === -1 && aPct > 10) return -1;
+      if (bPct !== -1 && aPct === -1 && bPct > 10) return 1;
+      return (
+        orderIndex(a.adapter.id) - orderIndex(b.adapter.id) ||
+        a.adapter.id.localeCompare(b.adapter.id)
+      );
+    });
+}
+
+async function defaultAskLine(question: string): Promise<string> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  try {
+    return await rl.question(question);
+  } finally {
+    rl.close();
+  }
+}
+
+/**
+ * Interactive CLI picker menu.
+ * Always requires explicit human confirmation (never silently switches behind the user's back).
+ * Displays all installed candidate CLIs with honest quota/status badges and handles invalid inputs cleanly.
+ */
+export async function promptCliSelection(
+  opts: SelectorPromptOptions,
+): Promise<SelectorChoice> {
+  const write = opts.writeOut ?? ((s: string) => process.stdout.write(s));
+  const ask = opts.askLine ?? defaultAskLine;
+  const sorted = sortCandidates(
+    opts.candidates,
+    opts.preferredOrder,
+    opts.currentCliId,
+    opts.exhaustedCliIds,
+  );
+  const current = opts.candidates.find((c) => c.adapter.id === opts.currentCliId);
+
+  const lines: string[] = [
+    "",
+    "================================================================",
+    `  ${opts.headline}`,
+    ...(opts.subtitle ? [`  ${opts.subtitle}`] : []),
+    "----------------------------------------------------------------",
+  ];
+
+  if (opts.allowContinueCurrent && current) {
+    lines.push(
+      `  [0] 继续使用 ${current.adapter.id.padEnd(10)} (${current.adapter.displayName} · ${formatQuotaBadge(current.quota)})`,
+    );
+  }
+
+  if (sorted.length === 0) {
+    lines.push("  （未检测到其他已安装的候选 CLI，可在 ~/.cli-relay/adapters.json 添加自定义 CLI）");
+  } else {
+    sorted.forEach((cand, idx) => {
+      const exhausted = opts.exhaustedCliIds?.has(cand.adapter.id) ?? false;
+      lines.push(
+        `  [${idx + 1}] 切换到 ${cand.adapter.id.padEnd(10)} (${cand.adapter.displayName} · ${formatQuotaBadge(cand.quota, exhausted)})`,
+      );
+    });
+  }
+
+  lines.push("  [q] 暂不切换并退出（完整现场已保存，稍后可 cli-relay resume 续接）");
+  lines.push("================================================================");
+  write(lines.join("\n") + "\n");
+
+  for (let tries = 0; tries < 5; tries++) {
+    const raw = (await ask("请输入编号或 CLI 名称后回车：")).trim();
+    const lower = raw.toLowerCase();
+    if (lower === "q" || lower === "quit" || lower === "exit" || lower === "n") {
+      return { kind: "quit" };
+    }
+    if (opts.allowContinueCurrent && current && (lower === "0" || lower === current.adapter.id.toLowerCase())) {
+      return { kind: "continue", cliId: current.adapter.id };
+    }
+    if (/^\d+$/.test(lower)) {
+      const idx = Number(lower) - 1;
+      if (idx >= 0 && idx < sorted.length) {
+        return { kind: "switch", cliId: sorted[idx].adapter.id };
+      }
+    }
+    const byName = sorted.find((c) => c.adapter.id.toLowerCase() === lower);
+    if (byName) {
+      return { kind: "switch", cliId: byName.adapter.id };
+    }
+    write("输入无效，请直接输入上面方括号中的数字、CLI 名称或 q。\n");
+  }
+  return { kind: "quit" };
+}
