@@ -158,7 +158,15 @@ async function main() {
   if (cmd === "wrap") {
     const rawWrapArgs = argv.slice(1);
     const pauseOnExit = hasFlag(rawWrapArgs, "--pause-on-exit");
-    const cleanedWrapArgs = rawWrapArgs.filter((x) => x !== "--pause-on-exit");
+    const cwdB64 = getFlagValue(rawWrapArgs, "--cwd-b64");
+    const wrapCwd = cwdB64
+      ? Buffer.from(cwdB64, "base64").toString("utf8")
+      : process.cwd();
+    const cleanedWrapArgs = stripFlags(
+      rawWrapArgs,
+      ["--cwd-b64"],
+      ["--pause-on-exit"],
+    );
     const cliId = cleanedWrapArgs[0];
     if (!cliId) {
       console.error("用法：cli-relay wrap <cli> [--pause-on-exit] [透传参数...]");
@@ -169,7 +177,7 @@ async function main() {
     const res = await startRelay({
       cliId,
       mode: "interactive",
-      cwd: process.cwd(),
+      cwd: wrapCwd,
       extraArgs,
     });
     if (res.status === "error") process.exitCode = res.lastExitCode ?? 1;

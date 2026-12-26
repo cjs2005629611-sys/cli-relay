@@ -42,46 +42,67 @@ test("无损快捷方式：仅创建带 (Relay) 后缀的独立快捷方式，�
     });
     assert.equal(r1Dup.created, false);
 
-    // Create Antigravity shortcut too, in a Chinese working dir with spaces, and read back real .lnk metadata on Windows
-    const cjkWorkDir = join(fakeDesktop, "中文 项目 目录");
-    mkdirSync(cjkWorkDir, { recursive: true });
+    // Create Antigravity shortcut too, in a directory with spaces & CJK chars, and inspect real .lnk metadata on Windows
+    const spaceWorkDir = join(fakeDesktop, "My Relay Project");
+    mkdirSync(spaceWorkDir, { recursive: true });
     const r2 = await createRelayShortcut({
       adapter: agy,
       cliEntryPath: cliEntry,
       targetDir: fakeDesktop,
-      workingDir: cjkWorkDir,
+      workingDir: spaceWorkDir,
     });
     assert.equal(r2.created, true);
     assert.ok(shortcutDisplayFileName(agy).includes(" (Relay)"));
 
+    const cjkWorkDir = join(fakeDesktop, "中文 项目 目录");
+    mkdirSync(cjkWorkDir, { recursive: true });
+    const r3 = await createRelayShortcut({
+      adapter: getAdapterById("claude"),
+      cliEntryPath: cliEntry,
+      targetDir: fakeDesktop,
+      workingDir: cjkWorkDir,
+    });
+    assert.equal(r3.created, true);
+
     if (process.platform === "win32") {
-      const esc = escapePowerShellSingleQuoted(r2.path);
-      const inspectPs = [
-        "$ProgressPreference = 'SilentlyContinue';",
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;",
-        "$ws = New-Object -ComObject WScript.Shell;",
-        `$sc = $ws.CreateShortcut('${esc}');`,
-        "@{ target=$sc.TargetPath; args=$sc.Arguments; cwd=$sc.WorkingDirectory } | ConvertTo-Json -Compress",
-      ].join(" ");
-      const encoded = Buffer.from(inspectPs, "utf16le").toString("base64");
-      const meta = JSON.parse(
-        execFileSync(
-          "powershell.exe",
-          ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-          { encoding: "utf8", windowsHide: true },
-        ).trim(),
-      );
+      const readLnk = (lnkPath) => {
+        const esc = escapePowerShellSingleQuoted(lnkPath);
+        const inspectPs = [
+          "$ProgressPreference = 'SilentlyContinue';",
+          "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;",
+          "$ws = New-Object -ComObject WScript.Shell;",
+          `$sc = $ws.CreateShortcut('${esc}');`,
+          "@{ target=$sc.TargetPath; args=$sc.Arguments; cwd=$sc.WorkingDirectory } | ConvertTo-Json -Compress",
+        ].join(" ");
+        const encoded = Buffer.from(inspectPs, "utf16le").toString("base64");
+        return JSON.parse(
+          execFileSync(
+            "powershell.exe",
+            ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            { encoding: "utf8", windowsHide: true },
+          ).trim(),
+        );
+      };
+
+      const meta = readLnk(r2.path);
       assert.equal(meta.target.toLowerCase(), process.execPath.toLowerCase());
       assert.ok(meta.args.includes("wrap agy --pause-on-exit"));
       assert.ok(meta.args.includes(cliEntry));
-      assert.equal(meta.cwd, cjkWorkDir);
+      assert.equal(meta.cwd, spaceWorkDir);
+
+      // Non-ASCII working dir is safely carried via ASCII --cwd-b64 even on non-CJK Windows codepages
+      const metaCjk = readLnk(r3.path);
+      const b64Match = metaCjk.args.match(/--cwd-b64\s+([A-Za-z0-9+/=]+)/);
+      assert.ok(b64Match);
+      assert.equal(Buffer.from(b64Match[1], "base64").toString("utf8"), cjkWorkDir);
     }
 
     // Remove removes ONLY (Relay) shortcuts, NEVER originalUserShortcut!
     const removed = removeRelayShortcuts(fakeDesktop);
-    assert.equal(removed.length, 2);
+    assert.equal(removed.length, 3);
     assert.equal(existsSync(r1.path), false);
     assert.equal(existsSync(r2.path), false);
+    assert.equal(existsSync(r3.path), false);
     assert.equal(existsSync(originalUserShortcut), true);
   } finally {
     rmSync(fakeDesktop, { recursive: true, force: true });

@@ -82,7 +82,10 @@ export async function createRelayShortcut(
   if (process.platform === "win32") {
     const lnkEsc = escapePowerShellSingleQuoted(fullPath);
     const nodeEsc = escapePowerShellSingleQuoted(process.execPath);
-    const argsStr = `"${cliJs}" wrap ${opts.adapter.id} --pause-on-exit`;
+    const nonAsciiCwdFlag = /[^\x00-\x7f]/.test(workDir)
+      ? ` --cwd-b64 ${Buffer.from(workDir, "utf8").toString("base64")}`
+      : "";
+    const argsStr = `"${cliJs}" wrap ${opts.adapter.id} --pause-on-exit${nonAsciiCwdFlag}`;
     const argsEsc = escapePowerShellSingleQuoted(argsStr);
     const cwdEsc = escapePowerShellSingleQuoted(workDir);
     const descEsc = escapePowerShellSingleQuoted(
