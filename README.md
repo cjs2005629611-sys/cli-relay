@@ -20,6 +20,15 @@
   Hand off your entire workspace &amp; conversation to any other AI CLI in 1 keypress — <b>0 tokens wasted, 0 workflow disruption</b>.
 </h3>
 
+<p align="center">
+  <code>0 Tokens Overhead</code> &nbsp;·&nbsp; <code>&lt; 50ms Launch</code> &nbsp;·&nbsp; <code>12 Built-in CLIs</code> &nbsp;·&nbsp; <code>CLI → IDE/Web Clipboard [c]</code> &nbsp;·&nbsp; <code>27/27 CI Tests</code>
+</p>
+
+```bash
+# Try it in 1 line (Node >= 22, zero C++ compiler needed):
+npx github:cjs2005629611-sys/cli-relay init
+```
+
 </div>
 
 ---
@@ -54,7 +63,7 @@ Double-click your desktop shortcut (`Codex CLI (Relay)`, `Antigravity CLI (Relay
 ## Core Advantages
 
 - **Zero-Friction Desktop Shortcuts**: Generates independent `<CLI> (Relay)` shortcuts (`.lnk` on Windows, `.command` on macOS, `.desktop` on Linux) without touching your original CLI shortcuts or system PATH. Remove them all anytime with one command.
-- **Complete Context + Instant Breakpoint Digest (0 Tokens)**: Captures Git branch, auto-extracted build/test error hints, last 25 lines before interruption, full `git diff` (staged, unstaged, session commits, untracked UTF-8/CJK text files, skipping binaries), non-Git file deltas, user-typed interactive prompts, and complete disk-streamed logs — all locally at **zero LLM cost**.
+- **Complete Context + Instant Breakpoint Digest (0 Tokens)**: Captures Git branch, repo rule files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`), auto-extracted build/test error hints, last 25 lines before interruption, full `git diff` (staged, unstaged, session commits, untracked UTF-8/CJK text files, skipping binaries), non-Git file deltas, user-typed interactive prompts, and complete disk-streamed logs — all locally at **zero LLM cost**.
 - **CLI-to-CLI *and* CLI-to-IDE/Web (`[c]` / `--copy`)**: Press **`c`** right inside the switch menu (or run `cli-relay handoff --copy`) to copy the complete, secret-redacted handoff bundle to your clipboard and paste directly into **Cursor, Windsurf, ChatGPT Web, or Claude.ai**.
 - **100% Human-in-the-Loop Control**: Never silently switches accounts or burns another subscription behind your back. Every handoff shows a live-ranked candidate menu and waits for your explicit keypress (or `q` to save and `cli-relay resume` later).
 - **Zero-Harm Security Architecture**:
@@ -107,29 +116,29 @@ flowchart LR
 
 ---
 
-## Quick Start (30 Seconds)
+## Quick Start (10 Seconds)
 
 **Prerequisites**: Node.js `>= 22.0.0` (verified on Node 22 & 24; zero C++ build tools needed).
 
+**Option A — 1-line instant try / global install (recommended):**
+
 ```bash
-# 1. Clone and install
-git clone https://github.com/cjs2005629611-sys/cli-relay.git
-cd cli-relay
-npm install
-npm run build
+# Run immediately without cloning
+npx github:cjs2005629611-sys/cli-relay init
 
-# 2. Initialize config and run a 0-token health check
-node dist/cli.js init
-
-# 3. Create independent `(Relay)` desktop shortcuts (never touches original shortcuts!)
-node dist/cli.js shortcut create
+# Or install globally so `cli-relay` works in every terminal
+npm install -g github:cjs2005629611-sys/cli-relay
+cli-relay shortcut create
 ```
 
-*(Optional)* Link globally so you can type `cli-relay` from any folder:
+**Option B — Clone locally:**
 
 ```bash
-npm link
-cli-relay doctor
+git clone https://github.com/cjs2005629611-sys/cli-relay.git
+cd cli-relay
+npm install && npm run build
+node dist/cli.js init
+node dist/cli.js shortcut create
 ```
 
 Now just **double-click `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claude Code (Relay)` on your Desktop** and work as usual!
@@ -207,6 +216,10 @@ The test suite covers **27 automated tests** (ConPTY end-to-end multi-hop handof
 - Contributions (especially new CLI adapters and quota probes!) are very welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md).
 - Security model & responsible disclosure — see [SECURITY.md](./SECURITY.md).
 - Changelog — see [CHANGELOG.md](./CHANGELOG.md).
+
+## Support This Project
+
+If `cli-relay` saved you from a mid-refactor `HTTP 429` or 5-hour quota wall, please consider giving it a **Star ⭐** on GitHub — it helps more developers discover the project and motivates new CLI adapter support!
 
 ## License
 

@@ -59,10 +59,24 @@ export interface WorkspaceBaseline {
   fileMap: Record<string, FileDigestEntry>;
 }
 
+const PROJECT_INSTRUCTION_FILES = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  "QWEN.md",
+  ".cursorrules",
+  ".github/copilot-instructions.md",
+] as const;
+
+export function detectProjectInstructionFiles(cwd: string): string[] {
+  return PROJECT_INSTRUCTION_FILES.filter((rel) => existsSync(join(cwd, rel)));
+}
+
 export interface WorkspaceDelta {
   isGit: boolean;
   gitHead: string | null;
   gitBranch?: string | null;
+  instructionFiles?: string[];
   statusShort: string;
   diffStat: string;
   changedFiles: string[];
@@ -333,6 +347,7 @@ export async function captureWorkspaceDelta(
       isGit: true,
       gitHead: currentHead,
       gitBranch: currentBranch,
+      instructionFiles: detectProjectInstructionFiles(cwd),
       statusShort,
       diffStat,
       changedFiles: [...changedSet].sort(),
@@ -346,6 +361,7 @@ export async function captureWorkspaceDelta(
       isGit: false,
       gitHead: null,
       gitBranch: null,
+      instructionFiles: detectProjectInstructionFiles(cwd),
       statusShort: "(在用户主目录或系统根目录启动，已跳过全盘递归扫描；建议在具体项目目录中使用以获得完整代码 diff)",
       diffStat: "非 Git 根目录（未执行全盘文件 diff）",
       changedFiles: [],
@@ -389,6 +405,7 @@ export async function captureWorkspaceDelta(
     isGit: false,
     gitHead: null,
     gitBranch: null,
+    instructionFiles: detectProjectInstructionFiles(cwd),
     statusShort: statusLines.join("\n"),
     diffStat: `非 Git 目录文件变更：新增 ${added.length}、修改 ${modified.length}、删除 ${deleted.length}`,
     changedFiles: [...added, ...modified, ...deleted],

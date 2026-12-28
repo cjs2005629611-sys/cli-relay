@@ -17,8 +17,17 @@
 
 <h3>
   Codex、Claude Code、Antigravity 干到一半额度用完了？<br/>
-  本地 <b>0 Token</b> 打包完整现场，一键交给任意另一个 AI CLI 同目录无缝做完。
+  本地 <b>0 Token</b> 打包完整现场，一键交给任意另一个 AI CLI（或复制到 Cursor / 网页版）同目录无缝做完。
 </h3>
+
+<p align="center">
+  <code>0 Token 消耗</code> &nbsp;·&nbsp; <code>&lt; 50ms 秒开</code> &nbsp;·&nbsp; <code>内置 12 大主流 CLI</code> &nbsp;·&nbsp; <code>按 [c] 跨 IDE/网页剪贴板</code> &nbsp;·&nbsp; <code>27/27 CI 全绿</code>
+</p>
+
+```bash
+# 一行命令直接体验（Node >= 22，零 C++ 编译依赖）：
+npx github:cjs2005629611-sys/cli-relay init
+```
 
 </div>
 
@@ -58,7 +67,7 @@
   - 绝不修改原版 CLI 和原版桌面快捷方式，只新建独立的 `<CLI> (Relay)` 快捷方式；运行 `cli-relay shortcut remove` 一键 100% 复原。
   - 绝不在你的代码仓库里创建任何文件，所有会话与日志统一存在 `~/.cli-relay/sessions/`；采集进度仅执行只读 `git` / 文件扫描。
   - 绝不读取 `auth.json` 等登录凭据；落盘前自动脱敏 **11 类敏感信息**（`Bearer`、JWT、`sk-`、`AIza`、AWS `AKIA`、GitHub `ghp_`/`github_pat_`、Slack、私钥块、`api_key`/`password`、URL 账密），线性 $O(N)$ 算法防 ReDoS（1 MB 清洗仅 ~7 ms）。
-- **完整度优先 + 断点速览、0 Token 采集**：在交接单顶部自动提取 **Git 分支名 + 构建/测试报错行 + 中断前最后 25 行现场**，下方完整保存原始目标、交互终端中实际敲下的指令、全量 `git diff`（含暂存、未暂存、本轮新增提交、中文路径、新增未跟踪文本文件，自动跳过二进制）及完整流式终端日志；不调用任何大模型做摘要，**接力器本身消耗 0 Token**。
+- **完整度优先 + 断点速览、0 Token 采集**：在交接单顶部自动提取 **Git 分支名 + 项目规范文件（`AGENTS.md`/`CLAUDE.md`/`.cursorrules`）+ 构建/测试报错行 + 中断前最后 25 行现场**，下方完整保存原始目标、交互终端中实际敲下的指令、全量 `git diff`（含暂存、未暂存、本轮新增提交、中文路径、新增未跟踪文本文件，自动跳过二进制）及完整流式终端日志；不调用任何大模型做摘要，**接力器本身消耗 0 Token**。
 - **不仅支持 CLI 互接，还能一键跨到 Cursor / Windsurf / 网页版 AI**：在切换菜单按 **`c`**（或直接运行 `cli-relay handoff --copy`），立即把脱敏后的完整交接单复制到系统剪贴板，去任何桌面 IDE 或网页聊天框直接 `Ctrl+V` 续跑！
 - **100% 由你拍板**：任何一次切换都必须经过你亲自输入编号并回车确认，绝不背着你偷偷换号或无限重试扣费；按 `q` 退出后随时可用 `cli-relay resume` 恢复现场。
 - **架构极简、面向未来**：不仅内置 7 大主流编程 CLI，市场上任何其他或未来新出的 CLI 只需往 `~/.cli-relay/adapters.json` 里填十几行 JSON 即可加入互相接力池，无需改一行源码。
@@ -106,29 +115,29 @@ flowchart LR
 
 ---
 
-## 30 秒快速上手
+## 10 秒快速上手
 
 **前置要求**：Node.js `>= 22.0.0`（已在 Node 22 & 24 实测通过，无需任何 C++ 编译工具）。
 
+**方式一：一行命令直接体验 / 全局安装（推荐）**
+
 ```bash
-# 1. 克隆并构建
-git clone https://github.com/cjs2005629611-sys/cli-relay.git
-cd cli-relay
-npm install
-npm run build
+# 免克隆直接运行体检
+npx github:cjs2005629611-sys/cli-relay init
 
-# 2. 一键初始化配置并 0 Token 体检本机 CLI
-node dist/cli.js init
-
-# 3. 在桌面生成独立的 `(Relay)` 快捷方式（绝不动你的原版快捷方式）
-node dist/cli.js shortcut create
+# 或全局安装后在任意目录直接用 `cli-relay`
+npm install -g github:cjs2005629611-sys/cli-relay
+cli-relay shortcut create
 ```
 
-（可选）执行 `npm link` 后即可在任意目录直接输入 `cli-relay`：
+**方式二：克隆源码本地运行**
 
 ```bash
-npm link
-cli-relay doctor
+git clone https://github.com/cjs2005629611-sys/cli-relay.git
+cd cli-relay
+npm install && npm run build
+node dist/cli.js init
+node dist/cli.js shortcut create
 ```
 
 以后直接**双击桌面的 `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claude Code (Relay)`** 照常使用即可！
@@ -202,4 +211,8 @@ npm test
 - 参与贡献 / 新增 CLI 适配器：[CONTRIBUTING.md](./CONTRIBUTING.md)
 - 安全架构与漏洞反馈：[SECURITY.md](./SECURITY.md)
 - 版本更新日志：[CHANGELOG.md](./CHANGELOG.md)
+## 支持本项目
+
+如果 `cli-relay` 帮你躲过了一次写代码写一半撞 `429` 的抓狂瞬间，欢迎顺手点一颗 **Star ⭐** —— 这能让更多被限额折磨的开发者看到它，也会激励我持续适配更多新出的 AI CLI！
+
 - 开源协议：[MIT](./LICENSE)

@@ -357,6 +357,9 @@ export function writeHandoffBundle(params: {
     "## 0. 断点速览（0 Token 本地自动提取）",
     `- 当前分支 / 状态：\`${branchLabel}\``,
     `- 中断结果：\`${outcome}\`${safeExhaustionReason ? `（${safeExhaustionReason}）` : ""}`,
+    ...(delta.instructionFiles && delta.instructionFiles.length > 0
+      ? [`- 项目规则文件（接棒请遵循）：${delta.instructionFiles.map((f) => `\`${f}\``).join("、")}`]
+      : []),
     `- 本轮变更文件（${delta.changedFiles.length} 个）：${delta.changedFiles.length > 0 ? delta.changedFiles.slice(0, 20).join("、") + (delta.changedFiles.length > 20 ? ` 等共 ${delta.changedFiles.length} 个` : "") : "无"}`,
     ...(digest.errorHints.length > 0
       ? [

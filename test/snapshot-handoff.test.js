@@ -267,6 +267,8 @@ test("v1.1 断点速览（Git 分支 + 自动提取报错行 + 尾窗现场）�
     git(repo, ["config", "user.email", "test@example.com"]);
     git(repo, ["config", "user.name", "Test"]);
     writeFileSync(join(repo, "index.ts"), "export const a = 1;\n", "utf8");
+    writeFileSync(join(repo, "CLAUDE.md"), "# Project Rules\n", "utf8");
+    writeFileSync(join(repo, "AGENTS.md"), "# Agent Rules\n", "utf8");
     git(repo, ["add", "."]);
     git(repo, ["commit", "-m", "init"]);
 
@@ -276,6 +278,7 @@ test("v1.1 断点速览（Git 分支 + 自动提取报错行 + 尾窗现场）�
     writeFileSync(join(repo, "index.ts"), "export const a = 2;\n", "utf8");
     const delta = await captureWorkspaceDelta(repo, baseline);
     assert.equal(delta.gitBranch, "feat/auth-v2");
+    assert.deepEqual(delta.instructionFiles, ["AGENTS.md", "CLAUDE.md"]);
 
     const sampleLog = [
       "Building TypeScript...",
