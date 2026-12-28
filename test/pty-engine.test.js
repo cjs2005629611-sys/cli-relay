@@ -13,7 +13,7 @@ import { runCliProcess } from "../dist/pty-host.js";
 import { promptCliSelection, sortCandidates } from "../dist/selector.js";
 import { RelayConfigSchema } from "../dist/types.js";
 
-const OFFLINE_ENV = { PATH: "", Path: "", APPDATA: "" };
+const OFFLINE_ENV = { PATH: "", Path: "", APPDATA: "", CLI_RELAY_LANG: "zh" };
 const mockUnknownQuota = async (a) => ({
   cliId: a.id,
   status: "unknown",
