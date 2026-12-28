@@ -6,6 +6,7 @@ import {
   loadAllAdapters,
   resolveExecutable,
 } from "./adapters.js";
+import { copyToClipboard, type ClipboardResult } from "./clipboard.js";
 import { getRelayHome, loadConfig } from "./config.js";
 import {
   buildContinuationPayload,
@@ -52,6 +53,7 @@ export interface RelayDependencies {
   runProcess?: (opts: RunProcessOptions) => Promise<RunProcessResult>;
   askLine?: PromptReader;
   notify?: (opts: NotifyOptions) => void;
+  copyClipboard?: (text: string) => Promise<ClipboardResult>;
   writeOut?: (text: string) => void;
   forcePty?: boolean;
   silentChild?: boolean;
@@ -220,6 +222,9 @@ async function runSessionLoop(params: {
         cached &&
         now - cached.checkedAt <= cfg.quotaCacheTtlSec * 1000 &&
         cached.status === "known";
+      if (!fresh && startAdapter.quotaProbe.kind !== "none" && mode === "interactive") {
+        write(`[cli-relay] 正在检查 ${startAdapter.id} 实时余量（0 Token）...\n`);
+      }
       const startQuota = fresh ? cached : await probeFn(startAdapter);
       if (!fresh && !(startQuota.status === "probe_error" && cached?.status === "known")) {
         try {
@@ -484,6 +489,7 @@ async function runSessionLoop(params: {
         : `🔄 已收到手动切换指令，${adapter.id} 完整现场已保存！`;
     const subtitle = `交接单：${bundle.handoffPath}（变更文件 ${delta.changedFiles.length} 个）`;
 
+    const copyFn = deps.copyClipboard ?? copyToClipboard;
     const choice = await promptCliSelection({
       headline,
       subtitle,
@@ -492,6 +498,7 @@ async function runSessionLoop(params: {
       candidates,
       preferredOrder: cfg.preferredOrder,
       exhaustedCliIds,
+      onCopyHandoff: () => copyFn(bundle.handoffMarkdown),
       askLine: deps.askLine,
       writeOut: write,
     });
@@ -553,6 +560,10 @@ export async function startRelay(
   const relayHome = getRelayHome(deps.relayHome);
   const cfg = deps.config ?? loadConfig(relayHome);
   const cwd = resolve(opts.cwd ?? process.cwd());
+  const write = deps.writeOut ?? ((s: string) => process.stdout.write(s));
+  if (opts.mode === "interactive") {
+    write(`[cli-relay] 正在准备 ${opts.cliId}（工作目录：${cwd}）...\n`);
+  }
   const baseline = await captureWorkspaceBaseline(cwd, cfg.maxUntrackedFileBytes);
   const session = createSession({
     cwd,
@@ -621,6 +632,7 @@ export async function manualHandoffWorkspace(params: {
   });
 
   const candidates = await detectAllAdapters(deps, { bypassCache: true });
+  const copyFn = deps.copyClipboard ?? copyToClipboard;
   const choice = await promptCliSelection({
     headline: "📦 已打包当前工作区完整改动，请选择接棒 CLI：",
     subtitle: `交接单：${bundle.handoffPath}（变更文件 ${delta.changedFiles.length} 个）`,
@@ -628,6 +640,7 @@ export async function manualHandoffWorkspace(params: {
     allowContinueCurrent: false,
     candidates,
     preferredOrder: cfg.preferredOrder,
+    onCopyHandoff: () => copyFn(bundle.handoffMarkdown),
     askLine: deps.askLine,
     writeOut: write,
   });
@@ -701,11 +714,13 @@ export async function resumeSavedSession(params: {
   const lastStep = session.steps.at(-1);
   const candidates = await detectAllAdapters(deps, { bypassCache: true });
 
+  const copyFn = deps.copyClipboard ?? copyToClipboard;
   const choice = await promptCliSelection({
     headline: `🔁 恢复接力会话 ${session.id}（目录：${session.cwd}）`,
     subtitle: `交接单：${session.latestHandoffPath}`,
     candidates,
     preferredOrder: cfg.preferredOrder,
+    onCopyHandoff: () => copyFn(handoffMarkdown),
     askLine: deps.askLine,
     writeOut: write,
   });

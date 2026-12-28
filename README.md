@@ -45,7 +45,7 @@ Double-click your desktop shortcut (`Codex CLI (Relay)`, `Antigravity CLI (Relay
 | **Daily launch friction** | Must remember custom wrapper commands every time | **Double-click native `(Relay)` desktop shortcut** — zero habit change |
 | **Mid-task 10% warning** | Either no warning until sudden death, or intrusive popups that break work | **Non-blocking alert** while your task keeps running; `Ctrl+]` switches whenever you want |
 | **Hitting `429` / `0%` mid-refactor** | Manually copy-paste terminal history, explain diffs, repeat half the work | **0-token automatic bundle** (`prompt.md` + `diff.patch` + `clean.log` + `handoff.md`) |
-| **Multi-CLI vendor lock-in** | Stuck in one vendor's quota window or complex proxy setup | **Any-to-any relay** across 7 built-in CLIs + any custom CLI via 15 lines of JSON |
+| **Multi-CLI vendor lock-in** | Stuck in one vendor's quota window or complex proxy setup | **Any-to-any relay** across **12 built-in CLIs** + CLI-to-IDE/Web clipboard export (`[c]`) + custom JSON |
 | **Windows long-prompt crashes** | Prompts over 8,191 chars crash `CreateProcessW` / `.cmd` shims fail with `EINVAL` | **Auto-unwraps npm `.cmd` shims**, uses `stdin`/`--message-file`/single-line file-reference bootstrap |
 | **Safety & Repo cleanliness** | Risky PATH hijacks, dirty `.tmp` files in repos, or leaked API keys in logs | **Zero registry edits, zero repo pollution, 11-class automatic secret redaction** |
 
@@ -54,7 +54,8 @@ Double-click your desktop shortcut (`Codex CLI (Relay)`, `Antigravity CLI (Relay
 ## Core Advantages
 
 - **Zero-Friction Desktop Shortcuts**: Generates independent `<CLI> (Relay)` shortcuts (`.lnk` on Windows, `.command` on macOS, `.desktop` on Linux) without touching your original CLI shortcuts or system PATH. Remove them all anytime with one command.
-- **Complete Context, 0 Tokens Used**: Captures full `git status`, `git diff` (staged, unstaged, session commits, untracked UTF-8/CJK text files, skipping binaries), non-Git file deltas, user-typed interactive prompts, and complete disk-streamed logs — all locally at **zero LLM cost**.
+- **Complete Context + Instant Breakpoint Digest (0 Tokens)**: Captures Git branch, auto-extracted build/test error hints, last 25 lines before interruption, full `git diff` (staged, unstaged, session commits, untracked UTF-8/CJK text files, skipping binaries), non-Git file deltas, user-typed interactive prompts, and complete disk-streamed logs — all locally at **zero LLM cost**.
+- **CLI-to-CLI *and* CLI-to-IDE/Web (`[c]` / `--copy`)**: Press **`c`** right inside the switch menu (or run `cli-relay handoff --copy`) to copy the complete, secret-redacted handoff bundle to your clipboard and paste directly into **Cursor, Windsurf, ChatGPT Web, or Claude.ai**.
 - **100% Human-in-the-Loop Control**: Never silently switches accounts or burns another subscription behind your back. Every handoff shows a live-ranked candidate menu and waits for your explicit keypress (or `q` to save and `cli-relay resume` later).
 - **Zero-Harm Security Architecture**:
   - No Windows Registry modifications, no drivers, no admin/UAC elevation, no Visual Studio / C++ compiler required (ships prebuilt `@lydell/node-pty` N-API ConPTY/PTY binaries).
@@ -84,7 +85,7 @@ flowchart LR
 
 ---
 
-## Supported AI CLIs (Any-to-Any Bidirectional Relay)
+## Supported AI CLIs (12 Built-in · Any-to-Any Bidirectional Relay)
 
 | CLI ID | Tool | Interactive Delivery | Headless Delivery | Built-in Quota Telemetry |
 |---|---|---|---|---|
@@ -92,12 +93,17 @@ flowchart LR
 | `agy` | **Google Antigravity CLI** | `--prompt-interactive` | `--print` | Native 0-token `agy usage --json` (5h & weekly windows) |
 | `claude` | **Anthropic Claude Code** | Positional | `stdin` (`claude -p`) | Live 429/limit detection (extensible via custom probe) |
 | `gemini` | **Google Gemini CLI** | `-i` | `-p` | Live 429/limit detection (extensible via custom probe) |
+| `qwen` | **Qwen Code CLI (Alibaba)** | `-i` | `-p` | Live 429/limit detection (extensible via custom probe) |
+| `cursor-agent` | **Cursor CLI** | Positional | `-p` | Live 429/limit detection (extensible via custom probe) |
 | `opencode` | **OpenCode CLI** | `--prompt` | `run <prompt>` | Live 429/limit detection (extensible via custom probe) |
 | `aider` | **Aider CLI** | `--message-file` | `--yes-always --message-file` | Live 429/limit detection (extensible via custom probe) |
 | `copilot` | **GitHub Copilot CLI** | `-i` | `-p` | Live 429/limit detection (extensible via custom probe) |
+| `cline` | **Cline CLI** | Positional | `-y` | Live 429/limit detection (extensible via custom probe) |
+| `goose` | **Goose CLI (Block)** | `session --text` | `run -t` | Live 429/limit detection (extensible via custom probe) |
+| `kiro` | **Kiro CLI (AWS)** | `chat` | `chat --no-interactive` | Live 429/limit detection (extensible via custom probe) |
 | *Custom* | **Any other CLI** | `positional` / `flag` / `stdin` / `file-flag` | Same 4 modes | `command-json` or `command-regex` read-only probe |
 
-> Want to add another CLI (Cursor Agent, Cline, Goose, Qwen Code, etc.)? Copy [examples/adapters.custom.example.json](./examples/adapters.custom.example.json) into `~/.cli-relay/adapters.json` — no recompilation required.
+> Want to add another CLI? Copy [examples/adapters.custom.example.json](./examples/adapters.custom.example.json) into `~/.cli-relay/adapters.json` — no recompilation required.
 
 ---
 
@@ -137,15 +143,17 @@ Now just **double-click `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claud
 | `cli-relay init` | Initialize `~/.cli-relay/` config & run a 0-token system/CLI diagnostic |
 | `cli-relay doctor [--json]` | Check ConPTY health, detected CLIs, resolved binaries, and live quota |
 | `cli-relay status` | Quick overview of all registered CLIs and remaining quota |
+| `cli-relay adapters [list]` | List all 12 built-in + custom adapters, delivery modes, and quota probes |
 | `cli-relay shortcut create [cli...] [--dir <dir>] [--cwd <dir>] [--force]` | Create safe independent `(Relay)` shortcuts without altering originals |
 | `cli-relay shortcut remove [--dir <dir>]` | Cleanly remove all `(Relay)` shortcuts (never deletes original shortcuts) |
 | `cli-relay wrap <cli> [args...]` | Launch any CLI inside the transparent ConPTY/PTY wrapper |
 | `cli-relay run [--cli <id>] [--headless] "<task>"` | Run a task directly and pick the next CLI if a quota limit is hit |
-| `cli-relay handoff ["<note>"]` | Package current workspace edits started *outside* `cli-relay` and hand off to any CLI |
+| `cli-relay handoff [--copy] ["<note>"]` | Package current workspace edits started *outside* `cli-relay` and hand off to any CLI or clipboard (`--copy`) |
 | `cli-relay resume [sessionId]` | Resume a previously paused handoff session with any chosen CLI |
 | `cli-relay watch [--interval-sec 60] [--once]` | Background quota guard with desktop notifications when `≤ threshold` |
-| `cli-relay config init \| show` | Initialize or inspect `~/.cli-relay/config.json` |
-| `cli-relay sessions list \| show [id] \| clean` | Inspect or purge saved handoff bundles in `~/.cli-relay/sessions/` |
+| `cli-relay config init \| show \| set <key> <value>` | Initialize, inspect, or update `~/.cli-relay/config.json` with schema validation |
+| `cli-relay sessions list \| show [id] \| export [id] [--copy] \| clean` | Inspect, export/copy to clipboard, or purge saved handoff bundles |
+| `cli-relay stats [--json]` | View local 0-token handoff analytics (sessions, 429 saves, per-CLI breakdown) |
 
 ### Interactive Hotkey
 
@@ -190,7 +198,7 @@ Edit `~/.cli-relay/config.json` (see [examples/config.example.json](./examples/c
 npm test
 ```
 
-The test suite covers **26 automated tests** (ConPTY end-to-end multi-hop handoff, Windows `.cmd` shim unwrapping, real `.lnk` verification with CJK paths, Git/unborn-HEAD/non-Git deltas, ReDoS performance regression, secret redaction, and full CLI subcommands). See [docs/AUDIT-AND-OPTIMIZATION-REPORT.md](./docs/AUDIT-AND-OPTIMIZATION-REPORT.md) for the full 3-round engineering audit.
+The test suite covers **27 automated tests** (ConPTY end-to-end multi-hop handoff, Windows `.cmd` shim unwrapping, real `.lnk` verification with CJK/space paths, Git branch + breakpoint digest + unborn-HEAD/non-Git deltas, clipboard selector option, ReDoS performance regression, secret redaction, and full CLI subcommands). See [docs/AUDIT-AND-OPTIMIZATION-REPORT.md](./docs/AUDIT-AND-OPTIMIZATION-REPORT.md) for the full 3-round engineering audit.
 
 ---
 

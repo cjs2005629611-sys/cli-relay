@@ -224,6 +224,121 @@ const BUILTIN_ADAPTERS_RAW: AdapterDefinition[] = [
     quotaProbe: { kind: "none" },
     notes: "GitHub Copilot CLI",
   },
+  {
+    id: "qwen",
+    displayName: "Qwen Code CLI (Alibaba)",
+    command: "qwen",
+    winNpmPackageBin: "@qwen-code/qwen-code/dist/index.js",
+    versionArgs: ["--version"],
+    interactive: {
+      baseArgs: [],
+      delivery: "flag",
+      promptFlag: "-i",
+    },
+    headless: {
+      baseArgs: [],
+      delivery: "flag",
+      promptFlag: "-p",
+    },
+    exhaustionPatterns: [
+      "Throttling\\.RateQuota",
+      "daily\\s+quota\\s+exceeded",
+      "free\\s+tier\\s+limit",
+    ],
+    liveQuotaPatterns: [
+      { regex: "(\\d+(?:\\.\\d+)?)%\\s+remaining", kind: "remaining" },
+    ],
+    quotaProbe: { kind: "none" },
+    notes: "通义千问 Qwen Code CLI（开源终端编程智能体）",
+  },
+  {
+    id: "cursor-agent",
+    displayName: "Cursor CLI (cursor-agent)",
+    command: "cursor-agent",
+    versionArgs: ["--version"],
+    interactive: {
+      baseArgs: [],
+      delivery: "positional",
+    },
+    headless: {
+      baseArgs: ["-p"],
+      delivery: "positional",
+    },
+    exhaustionPatterns: [
+      "usage\\s+limit\\s+reached",
+      "fast\\s+requests?\\s+(?:limit|exhausted)",
+      "monthly\\s+usage\\s+limit",
+    ],
+    liveQuotaPatterns: [],
+    quotaProbe: { kind: "none" },
+    notes: "Cursor 官方终端代理 CLI",
+  },
+  {
+    id: "cline",
+    displayName: "Cline CLI",
+    command: "cline",
+    versionArgs: ["--version"],
+    interactive: {
+      baseArgs: [],
+      delivery: "positional",
+    },
+    headless: {
+      baseArgs: ["-y"],
+      delivery: "positional",
+    },
+    exhaustionPatterns: [
+      "insufficient\\s+credits",
+      "credit\\s+limit\\s+reached",
+    ],
+    liveQuotaPatterns: [],
+    quotaProbe: { kind: "none" },
+    notes: "Cline 开源编程 CLI",
+  },
+  {
+    id: "goose",
+    displayName: "Goose CLI (Block)",
+    command: "goose",
+    versionArgs: ["--version"],
+    interactive: {
+      baseArgs: ["session"],
+      delivery: "flag",
+      promptFlag: "--text",
+    },
+    headless: {
+      baseArgs: ["run"],
+      delivery: "flag",
+      promptFlag: "-t",
+    },
+    exhaustionPatterns: [
+      "RateLimitError",
+      "provider\\s+quota\\s+exceeded",
+    ],
+    liveQuotaPatterns: [],
+    quotaProbe: { kind: "none" },
+    notes: "Block 开源终端 AI Agent Goose CLI",
+  },
+  {
+    id: "kiro",
+    displayName: "Kiro CLI (AWS)",
+    command: "kiro-cli",
+    versionArgs: ["--version"],
+    interactive: {
+      baseArgs: ["chat"],
+      delivery: "positional",
+    },
+    headless: {
+      baseArgs: ["chat", "--no-interactive"],
+      delivery: "positional",
+    },
+    exhaustionPatterns: [
+      "ThrottlingException",
+      "monthly\\s+limit\\s+reached",
+      "ServiceQuotaExceededException",
+    ],
+    liveQuotaPatterns: [],
+    quotaProbe: { kind: "none" },
+    notes: "AWS Kiro CLI（原 Amazon Q Developer CLI）",
+  },
 ];
 
 export function getBuiltinAdapters(): AdapterDefinition[] {

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { redactSecrets } from "./sanitize.js";
 
@@ -19,12 +19,32 @@ const IGNORED_DIRS = new Set([
   "venv",
   "target",
   ".cli-relay",
+  // OS / home-directory heavy folders (never project source code)
+  "AppData",
+  "Application Data",
+  "Local Settings",
+  "Library",
+  "Pictures",
+  "Videos",
+  "Music",
+  "Downloads",
+  "OneDrive",
+  "NTUSER.DAT",
+  ".cache",
+  ".npm",
+  ".pnpm-store",
+  ".cargo",
+  ".rustup",
+  ".vscode",
+  ".cursor",
+  ".codex",
+  ".claude",
+  ".gemini",
 ]);
 
 export interface FileDigestEntry {
   size: number;
   mtimeMs: number;
-  sha256: string;
 }
 
 export interface WorkspaceBaseline {
@@ -32,13 +52,17 @@ export interface WorkspaceBaseline {
   capturedAt: string;
   isGit: boolean;
   gitHead: string | null;
+  gitBranch: string | null;
   gitStatusBefore: string;
+  /** True when cwd is a broad non-Git user root (e.g. home dir / drive root) where recursive scanning is skipped for instant launch */
+  skippedDeepScan?: boolean;
   fileMap: Record<string, FileDigestEntry>;
 }
 
 export interface WorkspaceDelta {
   isGit: boolean;
   gitHead: string | null;
+  gitBranch?: string | null;
   statusShort: string;
   diffStat: string;
   changedFiles: string[];
@@ -72,16 +96,32 @@ function isProbablyBinary(buf: Buffer): boolean {
   return false;
 }
 
+function isBroadNonProjectRoot(cwd: string): boolean {
+  const norm = resolve(cwd).toLowerCase();
+  const home = resolve(homedir()).toLowerCase();
+  if (norm === home) return true;
+  if (dirname(norm) === norm) return true; // filesystem root: C:\ or /
+  for (const sub of ["desktop", "downloads", "documents"]) {
+    if (norm === join(home, sub).toLowerCase()) return true;
+  }
+  return false;
+}
+
+/**
+ * Fast metadata-only non-Git scanner (statSync only, zero full-disk hashing at startup,
+ * bounded to 2,500 files and 800 ms deadline so launching a CLI shortcut is always instant!).
+ */
 function scanNonGitFiles(
   rootDir: string,
-  maxFileBytes: number,
-  maxFiles = 4000,
+  maxFiles = 2500,
+  maxDurationMs = 800,
 ): Record<string, FileDigestEntry> {
   const out: Record<string, FileDigestEntry> = {};
   let count = 0;
+  const deadline = Date.now() + maxDurationMs;
 
-  const walk = (dir: string) => {
-    if (count >= maxFiles) return;
+  const walk = (dir: string, depth: number) => {
+    if (count >= maxFiles || depth > 8 || Date.now() > deadline) return;
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -89,20 +129,15 @@ function scanNonGitFiles(
       return;
     }
     for (const ent of entries) {
-      if (count >= maxFiles) break;
+      if (count >= maxFiles || Date.now() > deadline) break;
       if (ent.isDirectory()) {
-        if (!IGNORED_DIRS.has(ent.name)) walk(join(dir, ent.name));
+        if (!IGNORED_DIRS.has(ent.name)) walk(join(dir, ent.name), depth + 1);
       } else if (ent.isFile()) {
         const full = join(dir, ent.name);
         const rel = relative(rootDir, full).replaceAll("\\", "/");
         try {
           const st = statSync(full);
-          let sha256 = `size:${st.size}:mtime:${Math.trunc(st.mtimeMs)}`;
-          if (st.size <= maxFileBytes) {
-            const buf = readFileSync(full);
-            sha256 = createHash("sha256").update(buf).digest("hex");
-          }
-          out[rel] = { size: st.size, mtimeMs: st.mtimeMs, sha256 };
+          out[rel] = { size: st.size, mtimeMs: Math.trunc(st.mtimeMs) };
           count++;
         } catch {
           // ignore unreadable files
@@ -110,28 +145,50 @@ function scanNonGitFiles(
       }
     }
   };
-  walk(rootDir);
+  walk(rootDir, 0);
   return out;
 }
 
 /**
  * Read-only workspace baseline capture. Never modifies any file inside cwd.
+ * Skips deep non-Git scanning on OS home/root directories so desktop shortcuts open instantaneously.
  */
 export async function captureWorkspaceBaseline(
   cwd: string,
-  maxFileBytes = 524_288,
+  _maxFileBytes = 524_288,
 ): Promise<WorkspaceBaseline> {
   const check = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
   const isGit = check.ok && check.stdout.trim() === "true";
   if (isGit) {
     const headRes = await runGit(cwd, ["rev-parse", "--verify", "HEAD"]);
+    const branchRes = await runGit(cwd, ["symbolic-ref", "--short", "HEAD"]);
     const statusRes = await runGit(cwd, ["status", "--short"]);
+    const headSha = headRes.ok ? headRes.stdout.trim() : null;
+    const gitBranch = branchRes.ok
+      ? branchRes.stdout.trim()
+      : headSha
+        ? `HEAD (detached at ${headSha.slice(0, 7)})`
+        : null;
     return {
       cwd,
       capturedAt: new Date().toISOString(),
       isGit: true,
-      gitHead: headRes.ok ? headRes.stdout.trim() : null,
+      gitHead: headSha,
+      gitBranch,
       gitStatusBefore: statusRes.stdout.trim(),
+      fileMap: {},
+    };
+  }
+
+  if (isBroadNonProjectRoot(cwd)) {
+    return {
+      cwd,
+      capturedAt: new Date().toISOString(),
+      isGit: false,
+      gitHead: null,
+      gitBranch: null,
+      gitStatusBefore: "",
+      skippedDeepScan: true,
       fileMap: {},
     };
   }
@@ -141,8 +198,9 @@ export async function captureWorkspaceBaseline(
     capturedAt: new Date().toISOString(),
     isGit: false,
     gitHead: null,
+    gitBranch: null,
     gitStatusBefore: "",
-    fileMap: scanNonGitFiles(cwd, maxFileBytes),
+    fileMap: scanNonGitFiles(cwd),
   };
 }
 
@@ -188,6 +246,12 @@ export async function captureWorkspaceDelta(
   if (baseline.isGit) {
     const headRes = await runGit(cwd, ["rev-parse", "--verify", "HEAD"]);
     const currentHead = headRes.ok ? headRes.stdout.trim() : null;
+    const branchRes = await runGit(cwd, ["symbolic-ref", "--short", "HEAD"]);
+    const currentBranch = branchRes.ok
+      ? branchRes.stdout.trim()
+      : currentHead
+        ? `HEAD (detached at ${currentHead.slice(0, 7)})`
+        : null;
     // `-uall` lists individual untracked files cleanly instead of trailing `dir/` entries
     const statusRes = await runGit(cwd, ["status", "--short", "-uall"]);
     const statusShort = statusRes.stdout.trimEnd();
@@ -268,6 +332,7 @@ export async function captureWorkspaceDelta(
     return {
       isGit: true,
       gitHead: currentHead,
+      gitBranch: currentBranch,
       statusShort,
       diffStat,
       changedFiles: [...changedSet].sort(),
@@ -275,8 +340,20 @@ export async function captureWorkspaceDelta(
     };
   }
 
-  // Non-Git directory: compare current file map against baseline
-  const after = scanNonGitFiles(cwd, maxBytes);
+  // Non-Git directory: skip deep scan on broad home/root dirs; otherwise compare fast stat metadata
+  if (baseline.skippedDeepScan) {
+    return {
+      isGit: false,
+      gitHead: null,
+      gitBranch: null,
+      statusShort: "(在用户主目录或系统根目录启动，已跳过全盘递归扫描；建议在具体项目目录中使用以获得完整代码 diff)",
+      diffStat: "非 Git 根目录（未执行全盘文件 diff）",
+      changedFiles: [],
+      fullPatchText: "",
+    };
+  }
+
+  const after = scanNonGitFiles(cwd);
   const added: string[] = [];
   const modified: string[] = [];
   const deleted: string[] = [];
@@ -284,7 +361,7 @@ export async function captureWorkspaceDelta(
   for (const [rel, meta] of Object.entries(after)) {
     const prev = baseline.fileMap[rel];
     if (!prev) added.push(rel);
-    else if (prev.sha256 !== meta.sha256) modified.push(rel);
+    else if (prev.size !== meta.size || prev.mtimeMs !== meta.mtimeMs) modified.push(rel);
   }
   for (const rel of Object.keys(baseline.fileMap)) {
     if (!after[rel]) deleted.push(rel);
@@ -311,6 +388,7 @@ export async function captureWorkspaceDelta(
   return {
     isGit: false,
     gitHead: null,
+    gitBranch: null,
     statusShort: statusLines.join("\n"),
     diffStat: `非 Git 目录文件变更：新增 ${added.length}、修改 ${modified.length}、删除 ${deleted.length}`,
     changedFiles: [...added, ...modified, ...deleted],

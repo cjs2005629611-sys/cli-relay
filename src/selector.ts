@@ -11,6 +11,8 @@ export interface SelectorPromptOptions {
   candidates: DetectedAdapter[];
   preferredOrder: string[];
   exhaustedCliIds?: Set<string>;
+  /** Optional callback for [c] Copy handoff to clipboard (CLI -> Cursor / Windsurf / Web AI!) */
+  onCopyHandoff?: () => Promise<{ ok: boolean; error?: string }>;
   askLine?: PromptReader;
   writeOut?: (text: string) => void;
 }
@@ -116,13 +118,28 @@ export async function promptCliSelection(
     });
   }
 
+  if (opts.onCopyHandoff) {
+    lines.push(
+      "  [c] 复制完整交接单到剪贴板（可直接粘贴到 Cursor / Windsurf / 网页版 AI）",
+    );
+  }
   lines.push("  [q] 暂不切换并退出（完整现场已保存，稍后可 cli-relay resume 续接）");
   lines.push("================================================================");
   write(lines.join("\n") + "\n");
 
-  for (let tries = 0; tries < 5; tries++) {
+  let invalidTries = 0;
+  while (invalidTries < 5) {
     const raw = (await ask("请输入编号或 CLI 名称后回车：")).trim();
     const lower = raw.toLowerCase();
+    if (opts.onCopyHandoff && (lower === "c" || lower === "copy")) {
+      const copied = await opts.onCopyHandoff();
+      if (copied.ok) {
+        write("✔ 已将完整交接单复制到系统剪贴板！可直接粘贴到 Cursor / Windsurf / 网页版 AI，或继续在下方选 CLI / 按 q 退出。\n");
+      } else {
+        write(`⚠ 复制到剪贴板失败（${copied.error ?? "未知原因"}），你仍可直接打开上面的交接单文件。\n`);
+      }
+      continue;
+    }
     if (lower === "q" || lower === "quit" || lower === "exit" || lower === "n") {
       return { kind: "quit" };
     }
@@ -139,7 +156,8 @@ export async function promptCliSelection(
     if (byName) {
       return { kind: "switch", cliId: byName.adapter.id };
     }
-    write("输入无效，请直接输入上面方括号中的数字、CLI 名称或 q。\n");
+    invalidTries++;
+    write("输入无效，请直接输入上面方括号中的数字、CLI 名称、c 或 q。\n");
   }
   return { kind: "quit" };
 }

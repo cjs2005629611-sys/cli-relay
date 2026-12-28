@@ -16,7 +16,9 @@ import { getAdapterById } from "../dist/adapters.js";
 import {
   buildContinuationPayload,
   cleanSessions,
+  computeRelayStats,
   createSession,
+  extractHandoffDigest,
   findSession,
   listSessions,
   writeHandoffBundle,
@@ -156,14 +158,22 @@ test("全新空 Git 仓库（unborn HEAD 无提交）与普通非 Git 目录均�
     const basePlain = await captureWorkspaceBaseline(plainDir);
     assert.equal(basePlain.isGit, false);
 
-    writeFileSync(join(plainDir, "keep.txt"), "v2\n", "utf8");
+    writeFileSync(join(plainDir, "keep.txt"), "v2-longer\n", "utf8");
     writeFileSync(join(plainDir, "added.txt"), "fresh\n", "utf8");
     rmSync(join(plainDir, "remove.txt"));
     const dPlain = await captureWorkspaceDelta(plainDir, basePlain);
     assert.deepEqual(dPlain.changedFiles, ["added.txt", "keep.txt", "remove.txt"]);
     assert.ok(dPlain.fullPatchText.includes("fresh"));
-    assert.ok(dPlain.fullPatchText.includes("v2"));
+    assert.ok(dPlain.fullPatchText.includes("v2-longer"));
     assert.equal(readdirSync(plainDir).includes(".cli-relay"), false);
+
+    // Home directory skips deep non-Git recursive scanning (instant desktop shortcut startup!)
+    const { homedir } = await import("node:os");
+    const t0 = Date.now();
+    const homeBase = await captureWorkspaceBaseline(homedir());
+    const elapsed = Date.now() - t0;
+    assert.equal(homeBase.skippedDeepScan, true);
+    assert.ok(elapsed < 1000, `home baseline took ${elapsed}ms (expected < 1000ms)`);
   } finally {
     rmSync(emptyGit, { recursive: true, force: true });
     rmSync(plainDir, { recursive: true, force: true });
@@ -243,6 +253,69 @@ test("中文路径/子目录 Git 变更、本轮新增提交、超长流式日�
     assert.ok(session.originalPrompt.includes("帮我实现中文模块"));
     assert.ok(bundle.handoffMarkdown.includes("## 1.5 用户本轮在交互终端中输入的指令记录"));
     assert.ok(!bundle.handoffMarkdown.includes("secret-token-should-redact"));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("v1.1 断点速览（Git 分支 + 自动提取报错行 + 尾窗现场）与本地统计 computeRelayStats", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "relay-digest-repo-"));
+  const home = mkdtempSync(join(tmpdir(), "relay-digest-home-"));
+  try {
+    git(repo, ["init", "-b", "feat/auth-v2"]);
+    git(repo, ["config", "user.email", "test@example.com"]);
+    git(repo, ["config", "user.name", "Test"]);
+    writeFileSync(join(repo, "index.ts"), "export const a = 1;\n", "utf8");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-m", "init"]);
+
+    const baseline = await captureWorkspaceBaseline(repo);
+    assert.equal(baseline.gitBranch, "feat/auth-v2");
+
+    writeFileSync(join(repo, "index.ts"), "export const a = 2;\n", "utf8");
+    const delta = await captureWorkspaceDelta(repo, baseline);
+    assert.equal(delta.gitBranch, "feat/auth-v2");
+
+    const sampleLog = [
+      "Building TypeScript...",
+      "src/auth.ts(42,5): error TS2345: Argument of type 'string' is not assignable",
+      "FAIL test/auth.test.js",
+      "AssertionError: expected 200 to equal 401",
+      "Error: HTTP 429 Too Many Requests",
+    ].join("\n");
+
+    const digest = extractHandoffDigest(sampleLog);
+    assert.ok(digest.errorHints.some((l) => l.includes("error TS2345")));
+    assert.ok(digest.errorHints.some((l) => l.includes("AssertionError")));
+    assert.equal(digest.tailLines.length, 5);
+
+    const session = createSession({ cwd: repo, originalPrompt: "修复 auth 校验", relayHome: home });
+    const bundle = writeHandoffBundle({
+      session,
+      stepNumber: 1,
+      cliId: "codex",
+      mode: "interactive",
+      startedAt: new Date().toISOString(),
+      endedAt: new Date().toISOString(),
+      exitCode: 1,
+      outcome: "exhausted",
+      exhaustionReason: "HTTP 429",
+      rawOutput: sampleLog,
+      delta,
+      redactSecrets: true,
+    });
+    assert.ok(bundle.handoffMarkdown.includes("## 0. 断点速览（0 Token 本地自动提取）"));
+    assert.ok(bundle.handoffMarkdown.includes("feat/auth-v2"));
+    assert.ok(bundle.handoffMarkdown.includes("error TS2345"));
+    assert.ok(bundle.handoffMarkdown.includes("### 中断前最后 25 行现场"));
+
+    const stats = computeRelayStats(home);
+    assert.equal(stats.totalSessions, 1);
+    assert.equal(stats.totalSteps, 1);
+    assert.equal(stats.exhaustionHandoffs, 1);
+    assert.equal(stats.totalChangedFilesRecorded, 1);
+    assert.equal(stats.cliUsage.codex.exhaustions, 1);
   } finally {
     rmSync(repo, { recursive: true, force: true });
     rmSync(home, { recursive: true, force: true });

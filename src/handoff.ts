@@ -111,6 +111,98 @@ export function cleanSessions(relayHome?: string): number {
   return count;
 }
 
+export interface HandoffDigest {
+  errorHints: string[];
+  tailLines: string[];
+}
+
+const ERROR_LINE_RE =
+  /(?:\b(?:FAIL|AssertionError|TypeError|SyntaxError|ReferenceError|RangeError|ERR!|Traceback|FAILED|error\s+TS\d+)\b|^\s*✖\s+|^\s*Error:\s+)/i;
+
+/**
+ * Deterministic 0-token breakpoint digest extracted from cleaned logs so the next CLI
+ * (or Cursor / Windsurf / Web AI) immediately grasps the stopping point without wading through spinner noise.
+ */
+export function extractHandoffDigest(cleanedLog: string): HandoffDigest {
+  const nonEmpty = cleanedLog
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim().length > 0);
+
+  const errorHints: string[] = [];
+  const seen = new Set<string>();
+  for (let i = nonEmpty.length - 1; i >= 0 && errorHints.length < 10; i--) {
+    const line = nonEmpty[i].trim();
+    if (line.length > 260) continue;
+    if (ERROR_LINE_RE.test(line) && !seen.has(line)) {
+      seen.add(line);
+      errorHints.push(line);
+    }
+  }
+  errorHints.reverse();
+
+  return {
+    errorHints,
+    tailLines: nonEmpty.slice(-25),
+  };
+}
+
+export interface RelayStats {
+  totalSessions: number;
+  completedSessions: number;
+  pausedSessions: number;
+  totalSteps: number;
+  exhaustionHandoffs: number;
+  hotkeyHandoffs: number;
+  totalChangedFilesRecorded: number;
+  cliUsage: Record<string, { runs: number; exhaustions: number; completions: number }>;
+}
+
+export function computeRelayStats(relayHome?: string): RelayStats {
+  const sessions = listSessions(relayHome);
+  const cliUsage: RelayStats["cliUsage"] = {};
+  let completedSessions = 0;
+  let pausedSessions = 0;
+  let totalSteps = 0;
+  let exhaustionHandoffs = 0;
+  let hotkeyHandoffs = 0;
+  let totalChangedFilesRecorded = 0;
+
+  for (const s of sessions) {
+    if (s.status === "completed") completedSessions++;
+    if (s.status === "paused_for_resume") pausedSessions++;
+    for (const st of s.steps) {
+      totalSteps++;
+      totalChangedFilesRecorded += st.changedFilesCount;
+      const bucket = (cliUsage[st.cliId] ??= {
+        runs: 0,
+        exhaustions: 0,
+        completions: 0,
+      });
+      bucket.runs++;
+      if (st.outcome === "exhausted") {
+        exhaustionHandoffs++;
+        bucket.exhaustions++;
+      } else if (st.outcome === "user_hotkey_switch") {
+        hotkeyHandoffs++;
+      } else if (st.outcome === "completed") {
+        bucket.completions++;
+      }
+    }
+  }
+
+  return {
+    totalSessions: sessions.length,
+    completedSessions,
+    pausedSessions,
+    totalSteps,
+    exhaustionHandoffs,
+    hotkeyHandoffs,
+    totalChangedFilesRecorded,
+    cliUsage,
+  };
+}
+
 export interface WrittenHandoffBundle {
   stepRecord: StepRecord;
   handoffPath: string;
@@ -245,6 +337,11 @@ export function writeHandoffBundle(params: {
         ]
       : [];
 
+  const digest = extractHandoffDigest(cleanedLog);
+  const branchLabel = delta.isGit
+    ? `${delta.gitBranch ?? "unborn"} (HEAD: ${delta.gitHead ? delta.gitHead.slice(0, 10) : "unborn"})`
+    : "非 Git 目录";
+
   const handoffMarkdown = [
     `# CLI-Relay 完整任务交接单（第 ${stepNumber} 棒 → 下一棒）`,
     "",
@@ -257,6 +354,26 @@ export function writeHandoffBundle(params: {
     `  - 完整工作区变更补丁：\`${diffPath}\``,
     `  - 上一棒完整终端日志：\`${cleanLogPath}\``,
     "",
+    "## 0. 断点速览（0 Token 本地自动提取）",
+    `- 当前分支 / 状态：\`${branchLabel}\``,
+    `- 中断结果：\`${outcome}\`${safeExhaustionReason ? `（${safeExhaustionReason}）` : ""}`,
+    `- 本轮变更文件（${delta.changedFiles.length} 个）：${delta.changedFiles.length > 0 ? delta.changedFiles.slice(0, 20).join("、") + (delta.changedFiles.length > 20 ? ` 等共 ${delta.changedFiles.length} 个` : "") : "无"}`,
+    ...(digest.errorHints.length > 0
+      ? [
+          "- 捕获到的近期报错/失败提示：",
+          ...digest.errorHints.map((e) => `  - \`${e}\``),
+        ]
+      : []),
+    ...(digest.tailLines.length > 0
+      ? [
+          "",
+          "### 中断前最后 25 行现场",
+          "```text",
+          digest.tailLines.join("\n"),
+          "```",
+        ]
+      : []),
+    "",
     "## 1. 原始任务目标",
     safeOriginalPrompt || "（用户通过交互界面直接启动，未在启动时附带首条提示词，请结合下方完整终端日志与改动继续）",
     ...userInputSection,
@@ -265,7 +382,7 @@ export function writeHandoffBundle(params: {
     ...historyLines,
     "",
     "## 3. 工作区当前状态（只读采集）",
-    `- 仓库类型：${delta.isGit ? `Git（HEAD: ${delta.gitHead ?? "unborn"}）` : "非 Git 目录"}`,
+    `- 仓库类型：${delta.isGit ? `Git（分支: ${delta.gitBranch ?? "unborn"} · HEAD: ${delta.gitHead ?? "unborn"}）` : "非 Git 目录"}`,
     `- 变更文件列表（共 ${delta.changedFiles.length} 个）：`,
     delta.changedFiles.length > 0
       ? delta.changedFiles.map((f) => `  - ${f}`).join("\n")

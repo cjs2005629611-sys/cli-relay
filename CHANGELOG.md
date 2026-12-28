@@ -2,6 +2,22 @@
 
 All notable changes to `cli-relay` are documented in this file.
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- **5 New Built-in Mainstream AI CLIs (7 → 12 total)**: Added `qwen` (Qwen Code CLI), `cursor-agent` (Cursor CLI), `cline` (Cline CLI), `goose` (Block Goose CLI), and `kiro` (AWS Kiro CLI) for out-of-the-box any-to-any handoffs.
+- **CLI-to-IDE / Web AI Clipboard Handoff (`[c]` & `--copy`)**: Added zero-dependency cross-platform UTF-8 clipboard support (`src/clipboard.ts`). Press `c` in the interactive switch menu or run `cli-relay handoff --copy` / `cli-relay sessions export [id] --copy` to paste complete redacted context straight into Cursor, Windsurf, ChatGPT Web, or Claude.ai.
+- **0-Token Smart Breakpoint Digest (`## 0. 断点速览`)**: Automatically captures current Git branch (`gitBranch`), extracts recent build/test error hints (`error TS...`, `AssertionError`, `FAIL ...`), and includes the last 25 terminal lines at the top of `handoff-N.md` so receiving CLIs understand the exact stopping point immediately.
+- **Ergonomic CLI Management Commands**:
+  - `cli-relay config set <key> <value>` with strict Zod validation;
+  - `cli-relay adapters [list]` showing all 12 built-in + custom adapters and delivery protocols;
+  - `cli-relay sessions export [id] [--copy]`;
+  - `cli-relay stats [--json]` local 0-token handoff analytics.
+- **Smart Shortcut Working Directory**: Running `cli-relay shortcut create` from inside the `cli-relay` repo without `--cwd` now defaults to the user's home directory instead of opening shortcuts inside the tool's source folder.
+
+### Performance & Fixes
+- **Instant Desktop Shortcut Startup (100× faster in Home/Non-Git dirs)**: Fixed a real-world launch lag where double-clicking a desktop shortcut opening in the user's home directory (`~` / `C:\Users\<Name>`) recursively hashed up to 4,000 files in `AppData`/system folders before launching the CLI. Broad user/system root folders now skip deep non-Git scanning (< 50 ms startup), normal non-Git project scans use metadata-only `statSync` with an 800 ms deadline, and interactive sessions print instant startup feedback immediately.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added

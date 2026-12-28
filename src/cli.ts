@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { getAdapterById, loadAllAdapters } from "./adapters.js";
+import { getAdapterById, loadAllAdapters, resolveExecutable } from "./adapters.js";
+import { copyToClipboard } from "./clipboard.js";
 import {
   getConfigPath,
   getCustomAdaptersPath,
@@ -19,7 +21,15 @@ import {
   runDoctor,
   startRelay,
 } from "./engine.js";
-import { cleanSessions, findSession, listSessions } from "./handoff.js";
+import {
+  cleanSessions,
+  computeRelayStats,
+  createSession,
+  findSession,
+  listSessions,
+  saveSession,
+  writeHandoffBundle,
+} from "./handoff.js";
 import { sendNonBlockingNotice } from "./notify.js";
 import { formatQuotaBadge } from "./selector.js";
 import {
@@ -27,6 +37,8 @@ import {
   getDefaultDesktopDir,
   removeRelayShortcuts,
 } from "./shortcuts.js";
+import { captureWorkspaceBaseline, captureWorkspaceDelta } from "./snapshot.js";
+import { RelayConfigSchema } from "./types.js";
 
 function readPackageVersion(): string {
   try {
@@ -46,21 +58,45 @@ function usage(): string {
     "  cli-relay init                           一键初始化配置并体检本机已安装 CLI",
     "  cli-relay wrap <cli> [透传参数...]       透明 ConPTY 交互外壳启动指定 CLI（桌面快捷方式默认入口）",
     "  cli-relay run [--cli <id>] <任务描述>     直接运行任务并在撞额度时交互选下一个 CLI 接棒",
-    "  cli-relay handoff [任务说明]              手动打包当前目录完整改动并选择任意 CLI 接盘",
+    "  cli-relay handoff [--copy] [任务说明]     手动打包当前目录完整改动，选 CLI 接盘或直接复制到剪贴板",
     "  cli-relay resume [sessionId]             恢复已保存的交接现场并选择目标 CLI 续跑",
     "  cli-relay doctor [--json]                检查 ConPTY 健康度、已安装 CLI 与实时额度（0 Token）",
     "  cli-relay status                         快速查看本机所有主流 CLI 状态与余量",
+    "  cli-relay adapters [list]                列出全部内置与自定义 CLI 适配器及投递协议",
     "  cli-relay watch [--interval-sec 60]      后台定时监测各 CLI 余量，低于阈值发桌面提醒",
     "  cli-relay shortcut create [cli...] [--dir <目录>] [--cwd <工作目录>] [--force]",
     "                                           新建独立的 `<CLI> (Relay)` 快捷方式（绝不动原版）",
     "  cli-relay shortcut remove [--dir <目录>]  一键清理所有 `(Relay)` 快捷方式",
-    "  cli-relay config init | show             初始化或查看 ~/.cli-relay/config.json",
-    "  cli-relay sessions list | show [id] | clean",
-    "                                           查看、检视或清理 ~/.cli-relay/sessions/",
+    "  cli-relay config init | show | set <key> <value>",
+    "                                           初始化、查看或一键修改 ~/.cli-relay/config.json",
+    "  cli-relay sessions list | show [id] | export [id] [--copy] | clean",
+    "                                           查看、检视、导出/复制或清理 ~/.cli-relay/sessions/",
+    "  cli-relay stats [--json]                 查看本地 0 Token 接力统计（节省次数/各 CLI 分布）",
     "",
-    "内置主流 CLI：codex, agy, claude, gemini, opencode, aider, copilot",
+    "内置 12 大主流 CLI：codex, agy, claude, gemini, qwen, cursor-agent, opencode, aider, copilot, cline, goose, kiro",
     "自定义扩展：编辑 ~/.cli-relay/adapters.json 即可接入市场上任意其他 CLI。",
   ].join("\n");
+}
+
+function parseConfigScalar(key: string, rawVal: string): unknown {
+  if (key === "preferredOrder") {
+    return rawVal
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  if (rawVal === "true") return true;
+  if (rawVal === "false") return false;
+  if (/^-?\d+(?:\.\d+)?$/.test(rawVal)) return Number(rawVal);
+  return rawVal;
+}
+
+function resolveDefaultShortcutCwd(): string {
+  const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  if (resolve(process.cwd()).toLowerCase() === pkgRoot.toLowerCase()) {
+    return homedir();
+  }
+  return process.cwd();
 }
 
 function getFlagValue(args: string[], flag: string): string | undefined {
@@ -239,11 +275,52 @@ async function main() {
   if (cmd === "handoff") {
     const sub = argv.slice(1);
     const fromCli = getFlagValue(sub, "--from");
-    const cwd = getFlagValue(sub, "--cwd") ?? process.cwd();
+    const cwd = resolve(getFlagValue(sub, "--cwd") ?? process.cwd());
     const headless = hasFlag(sub, "--headless");
-    const positional = stripFlags(sub, ["--from", "--cwd"], ["--headless"]);
+    const copyOnly = hasFlag(sub, "--copy");
+    const positional = stripFlags(sub, ["--from", "--cwd"], ["--headless", "--copy"]);
     const taskDescription =
       positional.join(" ").trim() || "请核对当前工作区已有改动并继续完成未竟任务。";
+
+    if (copyOnly) {
+      const cfg = loadConfig();
+      const baseline = await captureWorkspaceBaseline(cwd, cfg.maxUntrackedFileBytes);
+      const delta = await captureWorkspaceDelta(cwd, baseline, {
+        maxUntrackedFileBytes: cfg.maxUntrackedFileBytes,
+        redact: cfg.redactSecretsInLogs,
+      });
+      const session = createSession({
+        cwd,
+        originalPrompt: taskDescription,
+        redactSecrets: cfg.redactSecretsInLogs,
+      });
+      const nowIso = new Date().toISOString();
+      const bundle = writeHandoffBundle({
+        session,
+        stepNumber: 1,
+        cliId: fromCli ?? "external",
+        mode: headless ? "headless" : "interactive",
+        startedAt: nowIso,
+        endedAt: nowIso,
+        exitCode: null,
+        outcome: "user_hotkey_switch",
+        exhaustionReason: "手动打包并导出到剪贴板",
+        rawOutput: "",
+        delta,
+        redactSecrets: cfg.redactSecretsInLogs,
+      });
+      session.status = "paused_for_resume";
+      saveSession(session);
+      const copied = await copyToClipboard(bundle.handoffMarkdown);
+      console.log(`✔ 完整交接单已生成（变更文件 ${delta.changedFiles.length} 个）：\n  ${bundle.handoffPath}`);
+      if (copied.ok) {
+        console.log("✔ 已复制到系统剪贴板！现在可直接 Ctrl+V 粘贴到 Cursor / Windsurf / Claude / ChatGPT 网页版继续干活。");
+      } else {
+        console.log(`⚠ 复制到剪贴板失败（${copied.error ?? "无可用剪贴板"}），可直接打开上述文件。`);
+      }
+      return;
+    }
+
     const res = await manualHandoffWorkspace({
       cwd,
       taskDescription,
@@ -341,7 +418,7 @@ async function main() {
     const action = argv[1];
     const sub = argv.slice(2);
     const targetDir = getFlagValue(sub, "--dir") ?? getDefaultDesktopDir();
-    const workingDir = getFlagValue(sub, "--cwd") ?? process.cwd();
+    const workingDir = getFlagValue(sub, "--cwd") ?? resolveDefaultShortcutCwd();
     const force = hasFlag(sub, "--force");
 
     if (action === "remove") {
@@ -396,6 +473,47 @@ async function main() {
     return;
   }
 
+  if (cmd === "adapters") {
+    const all = loadAllAdapters();
+    console.log(`\n已注册 CLI 适配器（共 ${all.length} 个）：`);
+    console.log("  ID            状态       交互投递     无头投递     额度探针         名称");
+    console.log("  ----------------------------------------------------------------------------------");
+    for (const a of all) {
+      const res = resolveExecutable(a);
+      const st = res.found ? "✔ 已安装" : "· 未安装";
+      const hd = a.headless ? a.headless.delivery : "-";
+      console.log(
+        `  ${a.id.padEnd(13)} ${st.padEnd(8)} ${a.interactive.delivery.padEnd(12)} ${hd.padEnd(12)} ${a.quotaProbe.kind.padEnd(16)} ${a.displayName}`,
+      );
+    }
+    console.log(`\n自定义扩展文件：${getCustomAdaptersPath()}\n`);
+    return;
+  }
+
+  if (cmd === "stats") {
+    const asJson = hasFlag(argv, "--json");
+    const stats = computeRelayStats();
+    if (asJson) {
+      console.log(JSON.stringify(stats, null, 2));
+      return;
+    }
+    console.log("\nCLI-Relay 本地 0 Token 接力统计");
+    console.log(`  累计会话数：${stats.totalSessions}（已完成 ${stats.completedSessions} · 待恢复 ${stats.pausedSessions}）`);
+    console.log(`  累计执行棒数：${stats.totalSteps}（429/耗尽接力 ${stats.exhaustionHandoffs} 次 · 热键主动切换 ${stats.hotkeyHandoffs} 次）`);
+    console.log(`  累计无损保护变更文件数：${stats.totalChangedFilesRecorded}`);
+    const entries = Object.entries(stats.cliUsage);
+    if (entries.length > 0) {
+      console.log("\n  各 CLI 使用分布：");
+      for (const [id, u] of entries.sort((a, b) => b[1].runs - a[1].runs)) {
+        console.log(
+          `    - ${id.padEnd(13)} 启动 ${u.runs} 次 | 正常完成 ${u.completions} | 触发耗尽 ${u.exhaustions}`,
+        );
+      }
+    }
+    console.log("");
+    return;
+  }
+
   if (cmd === "config") {
     const action = argv[1] ?? "show";
     if (action === "init") {
@@ -403,6 +521,29 @@ async function main() {
       const customPath = getCustomAdaptersPath();
       if (!existsSync(customPath)) saveCustomAdapters([]);
       console.log(`✔ 配置已初始化：\n  ${cfgPath}\n  ${customPath}`);
+      return;
+    }
+    if (action === "set") {
+      const key = argv[2];
+      const rawVal = argv[3];
+      if (!key || rawVal === undefined) {
+        console.error("用法：cli-relay config set <配置项> <值>\n示例：cli-relay config set lowQuotaThresholdPercent 15");
+        process.exitCode = 2;
+        return;
+      }
+      const current = loadConfig();
+      const candidate = { ...current, [key]: parseConfigScalar(key, rawVal) };
+      const parsed = RelayConfigSchema.safeParse(candidate);
+      if (!parsed.success) {
+        const msg = parsed.error.issues
+          .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+          .join("; ");
+        console.error(`✖ 配置修改失败：${msg}`);
+        process.exitCode = 2;
+        return;
+      }
+      const cfgPath = saveConfig(parsed.data);
+      console.log(`✔ 已更新 ${key} = ${JSON.stringify(parsed.data[key as keyof typeof parsed.data])}（${cfgPath}）`);
       return;
     }
     console.log(
@@ -425,6 +566,30 @@ async function main() {
     if (action === "clean") {
       const n = cleanSessions();
       console.log(`已清理 ${n} 条历史接力会话记录。`);
+      return;
+    }
+    if (action === "export") {
+      const sub = argv.slice(2);
+      const doCopy = hasFlag(sub, "--copy");
+      const idArg = stripFlags(sub, [], ["--copy"])[0];
+      const target = findSession(idArg);
+      if (!target || !target.latestHandoffPath || !existsSync(target.latestHandoffPath)) {
+        console.error("未找到可导出的接力交接单。");
+        process.exitCode = 1;
+        return;
+      }
+      const md = readFileSync(target.latestHandoffPath, "utf8");
+      if (doCopy) {
+        const copied = await copyToClipboard(md);
+        if (copied.ok) {
+          console.log(`✔ 已将会话 ${target.id} 的完整交接单复制到系统剪贴板（${md.length} 字符）！`);
+        } else {
+          console.error(`⚠ 复制失败（${copied.error ?? "无可用剪贴板"}），文件路径：${target.latestHandoffPath}`);
+          process.exitCode = 1;
+        }
+      } else {
+        process.stdout.write(md);
+      }
       return;
     }
     if (action === "show") {

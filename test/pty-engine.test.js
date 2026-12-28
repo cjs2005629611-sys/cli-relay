@@ -578,8 +578,9 @@ test("选择器排序与容错：已耗尽排最后、高余量优先、无效�
     ["d", "c", "b"],
   );
 
-  const inputs = ["invalid!", "99", "0"];
+  const inputs = ["c", "invalid!", "99", "0"];
   const printed = [];
+  let copyCalls = 0;
   const picked = await promptCliSelection({
     headline: "测试选择菜单",
     currentCliId: "a",
@@ -587,10 +588,17 @@ test("选择器排序与容错：已耗尽排最后、高余量优先、无效�
     candidates: cands,
     preferredOrder: ["a", "d", "c", "b"],
     exhaustedCliIds: new Set(["b"]),
+    onCopyHandoff: async () => {
+      copyCalls++;
+      return { ok: true };
+    },
     writeOut: (s) => printed.push(s),
     askLine: async () => inputs.shift() ?? "q",
   });
+  assert.equal(copyCalls, 1);
   assert.deepEqual(picked, { kind: "continue", cliId: "a" });
+  assert.ok(printed.join("").includes("[c] 复制完整交接单到剪贴板"));
+  assert.ok(printed.join("").includes("已将完整交接单复制到系统剪贴板"));
   assert.ok(printed.join("").includes("输入无效"));
   assert.ok(printed.join("").includes("本轮已耗尽/限流"));
 });

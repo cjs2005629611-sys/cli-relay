@@ -13,17 +13,22 @@ import {
 } from "../dist/adapters.js";
 import { loadConfig, loadCustomAdapters, saveCustomAdapters } from "../dist/config.js";
 
-test("内置 7 大主流 CLI 全部通过严格 schema 校验并支持任意方向构建启动参数", () => {
+test("内置 12 大主流 CLI 全部通过严格 schema 校验并支持任意方向构建启动参数", () => {
   const builtins = getBuiltinAdapters();
   const ids = builtins.map((a) => a.id).sort();
   assert.deepEqual(ids, [
     "agy",
     "aider",
     "claude",
+    "cline",
     "codex",
     "copilot",
+    "cursor-agent",
     "gemini",
+    "goose",
+    "kiro",
     "opencode",
+    "qwen",
   ]);
 
   // Verify all 4 delivery modes across mainstream CLIs
@@ -90,6 +95,34 @@ test("内置 7 大主流 CLI 全部通过严格 schema 校验并支持任意方�
   });
   assert.deepEqual(claudeHead.args, ["-p"]);
   assert.equal(claudeHead.stdinPayload, "完整无损交接单内容");
+
+  // 6. v1.1 new built-ins: qwen, cursor-agent, goose, kiro
+  const qwenInt = buildLaunchArgs({
+    adapter: getAdapterById("qwen"),
+    resolved,
+    mode: "interactive",
+    cwd: "/repo",
+    prompt: "继续完成任务",
+  });
+  assert.deepEqual(qwenInt.args, ["-i", "继续完成任务"]);
+
+  const gooseHead = buildLaunchArgs({
+    adapter: getAdapterById("goose"),
+    resolved,
+    mode: "headless",
+    cwd: "/repo",
+    prompt: "续跑测试",
+  });
+  assert.deepEqual(gooseHead.args, ["run", "-t", "续跑测试"]);
+
+  const kiroInt = buildLaunchArgs({
+    adapter: getAdapterById("kiro"),
+    resolved,
+    mode: "interactive",
+    cwd: "/repo",
+    prompt: "续跑",
+  });
+  assert.deepEqual(kiroInt.args, ["chat", "续跑"]);
 });
 
 test("支持 ~/.cli-relay/adapters.json 声明式扩展新 CLI 及覆盖内置配置", () => {
@@ -125,7 +158,7 @@ test("支持 ~/.cli-relay/adapters.json 声明式扩展新 CLI 及覆盖内置�
     );
 
     const all = loadAllAdapters(home);
-    assert.equal(all.length, 8);
+    assert.equal(all.length, 13);
     const custom = getAdapterById("future-cli", home);
     assert.equal(custom.displayName, "Future AI CLI");
     const overridden = getAdapterById("claude", home);
