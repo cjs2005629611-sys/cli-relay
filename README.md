@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/node-%3E%3D22.0.0-brightgreen.svg" alt="Node >= 22" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-818cf8.svg" alt="Cross Platform" />
   <img src="https://img.shields.io/badge/handoff%20cost-0%20Tokens-f59e0b.svg" alt="0-Token Handoff" />
+  <a href="https://www.agensi.io/skills/cli-relay-0-token-ai-cli-handoff-quota-relay"><img src="https://img.shields.io/badge/Agensi.io-Free%20Agent%20Skill-6366f1.svg" alt="Agensi.io Free Agent Skill" /></a>
 </p>
 
 <h3>
@@ -148,6 +149,10 @@ npm install && npm run build
 node dist/cli.js init
 node dist/cli.js shortcut create
 ```
+
+**Option C — Use as a Free AI Agent Skill on [Agensi.io](https://www.agensi.io/skills/cli-relay-0-token-ai-cli-handoff-quota-relay):**
+
+Already use **Claude Code, Cursor, Codex, Copilot, or 20+ other AI agents**? Install the official free `SKILL.md` package on **[Agensi.io → CLI-Relay Skill](https://www.agensi.io/skills/cli-relay-0-token-ai-cli-handoff-quota-relay)** (free, self-contained with a zero-dependency local handoff packager + full takeover checklist).
 
 Now just **double-click `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claude Code (Relay)` on your Desktop** and work as usual!
 

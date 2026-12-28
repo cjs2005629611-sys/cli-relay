@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/node-%3E%3D22.0.0-brightgreen.svg" alt="Node >= 22" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-818cf8.svg" alt="跨平台" />
   <img src="https://img.shields.io/badge/%E4%BA%A4%E6%8E%A5%E6%88%90%E6%9C%AC-0%20Token-f59e0b.svg" alt="0 Token 交接" />
+  <a href="https://www.agensi.io/skills/cli-relay-0-token-ai-cli-handoff-quota-relay"><img src="https://img.shields.io/badge/Agensi.io-%E5%85%8D%E8%B4%B9%20Agent%20Skill-6366f1.svg" alt="Agensi.io 免费 Agent Skill" /></a>
 </p>
 
 <h3>
@@ -143,6 +144,10 @@ npm install && npm run build
 node dist/cli.js init
 node dist/cli.js shortcut create
 ```
+
+**方式三：直接获取免费 AI Agent Skill（[Agensi.io](https://www.agensi.io/skills/cli-relay-0-token-ai-cli-handoff-quota-relay)）**
+
+如果你在用 **Claude Code、Cursor、Codex、Copilot 等 20+ AI Agent**，可以直接在 **[Agensi.io 官方市场免费获取 CLI-Relay Skill](https://www.agensi.io/skills/cli-relay-0-token-ai-cli-handoff-quota-relay)**（免费，内置零依赖本地交接单打包脚本与完整接棒核对清单，开箱即用）。
 
 以后直接**双击桌面的 `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claude Code (Relay)`** 照常使用即可！
 
