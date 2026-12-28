@@ -43,6 +43,11 @@ const SECRET_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED_TOKEN]"],
   [/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]"],
   [/\bsk-[A-Za-z0-9_-]{12,}/g, "[REDACTED_API_KEY]"],
+  [/\bxai-[A-Za-z0-9_-]{16,}/g, "[REDACTED_API_KEY]"],
+  [/\bgsk_[A-Za-z0-9]{20,}/g, "[REDACTED_API_KEY]"],
+  [/\bhf_[A-Za-z0-9]{20,}/g, "[REDACTED_HF_TOKEN]"],
+  [/\bnpm_[A-Za-z0-9]{20,}/g, "[REDACTED_NPM_TOKEN]"],
+  [/\bglpat-[A-Za-z0-9_-]{16,}/g, "[REDACTED_GITLAB_TOKEN]"],
   [/\bAIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_GOOGLE_KEY]"],
   [/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_AWS_KEY]"],
   [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/g, "[REDACTED_GITHUB_TOKEN]"],
@@ -61,6 +66,95 @@ export function redactSecrets(text: string): string {
     out = out.replace(pattern, replacement);
   }
   return out;
+}
+
+const PEM_BEGIN_RE = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/;
+const PEM_END_RE = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----/;
+
+/**
+ * Chunk-boundary-safe streaming secret redactor for live PTY output streams.
+ * Buffers incomplete lines (and multi-line PEM private key blocks) so secrets split
+ * across arbitrary OS/PTY read chunks NEVER touch disk unredacted.
+ */
+export function createStreamingSecretRedactor(
+  enabled = true,
+  maxLineBufferChars = 32_768,
+): {
+  push: (chunk: string) => string;
+  flush: () => string;
+} {
+  if (!enabled) {
+    return {
+      push: (chunk) => chunk,
+      flush: () => "",
+    };
+  }
+
+  let pending = "";
+  let inPemBlock = false;
+  let pemBuffer = "";
+  const MAX_PEM_BUFFER_CHARS = 24_576;
+
+  const processCompleteLine = (lineWithEol: string): string => {
+    if (inPemBlock) {
+      pemBuffer += lineWithEol;
+      if (PEM_END_RE.test(lineWithEol)) {
+        inPemBlock = false;
+        const out = redactSecrets(pemBuffer);
+        pemBuffer = "";
+        return out;
+      }
+      if (pemBuffer.length >= MAX_PEM_BUFFER_CHARS) {
+        inPemBlock = false;
+        const out = "[REDACTED_PRIVATE_KEY]\n";
+        pemBuffer = "";
+        return out;
+      }
+      return "";
+    }
+    if (PEM_BEGIN_RE.test(lineWithEol) && !PEM_END_RE.test(lineWithEol)) {
+      inPemBlock = true;
+      pemBuffer = lineWithEol;
+      return "";
+    }
+    return redactSecrets(lineWithEol);
+  };
+
+  return {
+    push(chunk: string): string {
+      pending += chunk;
+      let emitted = "";
+      let nl = pending.indexOf("\n");
+      while (nl !== -1) {
+        const line = pending.slice(0, nl + 1);
+        pending = pending.slice(nl + 1);
+        emitted += processCompleteLine(line);
+        nl = pending.indexOf("\n");
+      }
+      // Guard against adversarial multi-megabyte single lines without newlines:
+      // flush prefix while keeping a 512-char overlap tail so tokens on the seam are still caught.
+      if (pending.length > maxLineBufferChars) {
+        const cut = pending.length - 512;
+        const head = pending.slice(0, cut);
+        pending = pending.slice(cut);
+        emitted += processCompleteLine(head);
+      }
+      return emitted;
+    },
+    flush(): string {
+      let emitted = "";
+      if (pending.length > 0) {
+        emitted += processCompleteLine(pending);
+        pending = "";
+      }
+      if (inPemBlock && pemBuffer.length > 0) {
+        inPemBlock = false;
+        emitted += "[REDACTED_PRIVATE_KEY]";
+        pemBuffer = "";
+      }
+      return emitted;
+    },
+  };
 }
 
 export function cleanTranscript(raw: string, redact = true): string {

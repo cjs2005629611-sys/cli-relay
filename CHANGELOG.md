@@ -2,6 +2,23 @@
 
 All notable changes to `cli-relay` are documented in this file.
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- **Automatic Bilingual UI & Handoffs (`en` / `zh`)**: Zero-dependency locale detection (`src/i18n.ts`) automatically adapts `--help`, `init`, `doctor`/`status`, interactive candidate menus, and generated `handoff-N.md` / bootstrap prompts to English on international systems and Simplified Chinese on Chinese systems. Override anytime via `--lang en|zh`, `CLI_RELAY_LANG`, or `cli-relay config set language en|zh|auto`.
+- **5-Second Offline Interactive Demo (`cli-relay demo`)**: First-time visitors can run `npx github:cjs2005629611-sys/cli-relay demo` (0 tokens, zero files created on disk) to watch a simulated `HTTP 429` exhaustion → live secret redaction → breakpoint digest → interactive CLI picker / `[c]` clipboard copy right in their terminal.
+- **Zero-Harm Terminal Shell Wrappers (`cli-relay shell-init <powershell|bash|zsh|fish> [--shadow]`)**: Prints read-only wrapper functions (`r-codex`, `r-claude`, `r-agy`, etc., or opt-in `--shadow` aliases guarded by `CLI_RELAY_ACTIVE=1` against recursion) for macOS, Linux, and terminal-first developers without editing dotfiles automatically.
+- **Direct 1-Command Target Handoff (`--to <cli>`)**: `cli-relay handoff --to agy "<task>"` and `cli-relay resume --to claude` skip the interactive menu when you already know which CLI should take over.
+- **Human-Friendly Relative Quota Reset Countdowns**: Displays concise countdowns (e.g. `~89.4% left · resets in 2h 15m` / `剩余 ~89.4% · 2小时15分后重置`) in `doctor`, `status`, and the switch menu.
+- **5 New Secret Redaction Classes (11 → 16 total)**: Added linear-time redaction for xAI (`xai-*`), Groq (`gsk_*`), HuggingFace (`hf_*`), npm (`npm_*`), and GitLab (`glpat-*`) tokens.
+
+### Fixed
+- **Security — Chunk-Boundary-Safe Streaming Secret Redaction (`src/pty-host.ts`, `src/sanitize.ts`)**: Buffered live PTY stream redaction across line boundaries and multi-line PEM private key blocks so secrets split across OS/ConPTY chunk reads can never touch `step-N.stream.log` unredacted.
+- **Non-Git Manual Handoff (`cli-relay handoff` / `handoff --copy`)**: Fixed a bug where manual handoffs in plain non-Git folders compared the workspace baseline against itself 1ms later and captured 0 files; now snapshots up to 40 most-recently-modified project files cleanly within a 512 KB budget.
+- **Session Resume File List (`cli-relay resume`)**: Fixed `resumeSavedSession` passing hardcoded `changedFiles: []` into argv bootstrap prompts; now preserves `StepRecord.changedFiles` merged with live Git dirty files.
+- **Git Rename Path Parsing**: Fixed `git status --short` rename lines (`R  old.ts -> new.ts`) extracting the clean destination path instead of raw arrow text.
+- **Strict `--` & Forwarded Argument Parsing (`src/cli.ts`)**: Stopped parsing `cli-relay` options once `--` or the wrapped target CLI/prompt begins so forwarded flags are never stripped.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

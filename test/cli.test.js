@@ -20,9 +20,9 @@ test("CLI 子命令全链路：--help、--version、init、config、sessions lis
   const home = mkdtempSync(join(tmpdir(), "cli-relay-cli-home-"));
   const fakeDesktop = mkdtempSync(join(tmpdir(), "cli-relay-cli-desk-"));
   try {
-    // Isolate PATH/APPDATA so CLI tests run fast & offline without hitting external APIs
-    const offlineEnv = { CLI_RELAY_HOME: home, PATH: "", Path: "", APPDATA: "" };
-    const winEnv = { CLI_RELAY_HOME: home };
+    // Isolate PATH/APPDATA and pin zh locale so assertions are deterministic on both EN Linux CI and ZH Windows
+    const offlineEnv = { CLI_RELAY_HOME: home, CLI_RELAY_LANG: "zh", PATH: "", Path: "", APPDATA: "" };
+    const winEnv = { CLI_RELAY_HOME: home, CLI_RELAY_LANG: "zh" };
 
     const help = runCli(["--help"], offlineEnv);
     assert.ok(help.includes("cli-relay wrap"));
@@ -112,5 +112,54 @@ test("CLI 子命令全链路：--help、--version、init、config、sessions lis
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(fakeDesktop, { recursive: true, force: true });
+  }
+});
+
+test("v1.2 CLI：英文自动语言、demo --non-interactive、shell-init 全 Shell 输出与 -- 参数透传", () => {
+  const home = mkdtempSync(join(tmpdir(), "cli-relay-v12-home-"));
+  try {
+    const enEnv = { CLI_RELAY_HOME: home, CLI_RELAY_LANG: "en", PATH: "", Path: "", APPDATA: "" };
+
+    const helpEn = runCli(["--help"], enEnv);
+    assert.ok(helpEn.includes("Universal Quota-Aware AI CLI Relay"));
+    assert.ok(helpEn.includes("cli-relay demo"));
+    assert.ok(helpEn.includes("cli-relay shell-init"));
+
+    // Explicit --lang override beats env
+    const helpZh = runCli(["--lang", "zh", "--help"], enEnv);
+    assert.ok(helpZh.includes("通用主流 AI CLI 透明接力器"));
+
+    // Offline 0-token demo: verify handoff preview section redacts simulated secrets cleanly
+    const demoEn = runCli(["demo", "--non-interactive"], enEnv);
+    assert.ok(demoEn.includes("Offline Demo"));
+    const handoffIdx = demoEn.indexOf("# CLI-Relay Complete Task Handoff");
+    assert.ok(handoffIdx > 0);
+    const handoffPart = demoEn.slice(handoffIdx);
+    assert.ok(handoffPart.includes("[REDACTED_API_KEY]"));
+    assert.ok(handoffPart.includes("Bearer [REDACTED_TOKEN]"));
+    assert.ok(!handoffPart.includes("demo_example_000000000000"));
+    assert.ok(!handoffPart.includes("demo_token_example_998877"));
+
+    // shell-init across powershell, zsh, bash, fish (safe prefixed + --shadow with recursion guard)
+    const psSafe = runCli(["shell-init", "powershell"], enEnv);
+    assert.ok(psSafe.includes("function r-codex"));
+    assert.ok(psSafe.includes("cli-relay wrap codex -- @args"));
+
+    const psShadow = runCli(["shell-init", "powershell", "--shadow"], enEnv);
+    assert.ok(psShadow.includes("function codex {"));
+    assert.ok(psShadow.includes("CLI_RELAY_ACTIVE"));
+
+    const zshShadow = runCli(["shell-init", "zsh", "--shadow"], enEnv);
+    assert.ok(zshShadow.includes("claude()"));
+    assert.ok(zshShadow.includes("command claude"));
+
+    const fishSafe = runCli(["shell-init", "fish"], enEnv);
+    assert.ok(fishSafe.includes("function r-agy;"));
+
+    // config set language persists cleanly
+    const setLang = runCli(["config", "set", "language", "en"], enEnv);
+    assert.ok(setLang.includes('Updated language = "en"'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

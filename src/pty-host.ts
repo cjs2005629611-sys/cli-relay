@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
 import { dirname } from "node:path";
 import type { IPty } from "@lydell/node-pty";
-import { cleanTranscript, redactSecrets } from "./sanitize.js";
+import { cleanTranscript, createStreamingSecretRedactor, redactSecrets } from "./sanitize.js";
 import { detectExhaustion, extractLiveQuotaFromOutput } from "./quota.js";
 import type {
   AdapterDefinition,
@@ -56,6 +56,7 @@ function createOutputRecorder(
 } {
   let tail = "";
   let stream: WriteStream | null = null;
+  const streamRedactor = createStreamingSecretRedactor(redact);
   if (streamLogPath) {
     mkdirSync(dirname(streamLogPath), { recursive: true });
     stream = createWriteStream(streamLogPath, { encoding: "utf8" });
@@ -67,7 +68,8 @@ function createOutputRecorder(
         tail = tail.slice(-MAX_IN_MEMORY_RAW_CHARS);
       }
       if (stream) {
-        stream.write(redact ? redactSecrets(chunk) : chunk);
+        const safe = streamRedactor.push(chunk);
+        if (safe.length > 0) stream.write(safe);
       }
     },
     getBoundedTail() {
@@ -75,6 +77,8 @@ function createOutputRecorder(
     },
     async close() {
       if (!stream) return;
+      const tailRemainder = streamRedactor.flush();
+      if (tailRemainder.length > 0) stream.write(tailRemainder);
       await new Promise<void>((resolve) => {
         stream!.end(() => resolve());
       });
@@ -282,7 +286,7 @@ async function runWithPty(opts: RunProcessOptions): Promise<RunProcessResult> {
     cols,
     rows,
     cwd: opts.cwd,
-    env: process.env as Record<string, string>,
+    env: { ...(process.env as Record<string, string>), CLI_RELAY_ACTIVE: "1" },
   });
 
   const cleanupTimers: NodeJS.Timeout[] = [];
@@ -464,7 +468,7 @@ async function runWithPipes(opts: RunProcessOptions): Promise<RunProcessResult> 
       : opts.args;
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: opts.cwd,
-      env: process.env,
+      env: { ...process.env, CLI_RELAY_ACTIVE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: false,
     });

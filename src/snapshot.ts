@@ -252,7 +252,12 @@ function formatEmbeddedTextFile(
 export async function captureWorkspaceDelta(
   cwd: string,
   baseline: WorkspaceBaseline,
-  opts: { maxUntrackedFileBytes?: number; redact?: boolean } = {},
+  opts: {
+    maxUntrackedFileBytes?: number;
+    redact?: boolean;
+    /** When true (manual `cli-relay handoff` in a non-Git folder), snapshots the most recently modified text files instead of diffing baseline against itself. */
+    includeExistingFilesIfNonGit?: boolean;
+  } = {},
 ): Promise<WorkspaceDelta> {
   const maxBytes = opts.maxUntrackedFileBytes ?? 524_288;
   const redact = opts.redact !== false;
@@ -325,7 +330,12 @@ export async function captureWorkspaceDelta(
     for (const line of statusShort.split(/\r?\n/)) {
       const trimmed = line.trim();
       if (!trimmed) continue;
-      const pathPart = line.slice(3).trim().replace(/^"(.*)"$/, "$1");
+      let pathPart = line.slice(3).trim();
+      // Handle Git rename / copy entries (`old.ts -> new.ts`) cleanly
+      if (pathPart.includes(" -> ")) {
+        pathPart = pathPart.split(" -> ").pop()!.trim();
+      }
+      pathPart = pathPart.replace(/^"(.*)"$/, "$1");
       if (pathPart) changedSet.add(pathPart);
     }
     for (const u of untrackedFiles) changedSet.add(u);
@@ -370,6 +380,42 @@ export async function captureWorkspaceDelta(
   }
 
   const after = scanNonGitFiles(cwd);
+
+  if (opts.includeExistingFilesIfNonGit) {
+    // Manual handoff in a non-Git project: include up to 40 most-recently-modified files
+    // within a bounded 512 KB total budget so the next CLI immediately receives real workspace context.
+    const ranked = Object.entries(after)
+      .sort((a, b) => b[1].mtimeMs - a[1].mtimeMs)
+      .slice(0, 40);
+    const selected = ranked.map(([rel]) => rel).sort();
+    const statusLines = selected.map((f) => `F  ${f}`);
+    const blocks: string[] = [];
+    let embeddedBytes = 0;
+    const TOTAL_BUDGET = 524_288;
+    for (const rel of selected) {
+      const meta = after[rel];
+      if (embeddedBytes + meta.size > TOTAL_BUDGET) {
+        blocks.push(`### 工作区文件: ${rel}\n[超出总内联预算，请直接读取磁盘文件 ${join(cwd, rel)}]\n`);
+        continue;
+      }
+      const block = formatEmbeddedTextFile(cwd, rel, "工作区文件", maxBytes, redact);
+      if (block) {
+        blocks.push(block);
+        embeddedBytes += Buffer.byteLength(block, "utf8");
+      }
+    }
+    return {
+      isGit: false,
+      gitHead: null,
+      gitBranch: null,
+      instructionFiles: detectProjectInstructionFiles(cwd),
+      statusShort: statusLines.join("\n"),
+      diffStat: `非 Git 工作区快照：已采集 ${selected.length} 个项目文件（共扫描 ${Object.keys(after).length} 个）`,
+      changedFiles: selected,
+      fullPatchText: blocks.join("\n").trim(),
+    };
+  }
+
   const added: string[] = [];
   const modified: string[] = [];
   const deleted: string[] = [];

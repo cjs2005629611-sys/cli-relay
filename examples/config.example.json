@@ -1,4 +1,5 @@
 {
+  "language": "auto",
   "lowQuotaThresholdPercent": 10,
   "quotaPollIntervalSec": 45,
   "quotaCacheTtlSec": 30,
@@ -7,9 +8,14 @@
     "agy",
     "claude",
     "gemini",
+    "qwen",
+    "cursor-agent",
     "opencode",
     "aider",
-    "copilot"
+    "copilot",
+    "cline",
+    "goose",
+    "kiro"
   ],
   "hotkeySwitch": "ctrl+]",
   "desktopNotifications": true,

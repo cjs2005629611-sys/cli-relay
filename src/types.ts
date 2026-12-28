@@ -113,6 +113,7 @@ export type CustomAdaptersFile = z.infer<typeof CustomAdaptersFileSchema>;
 
 export const RelayConfigSchema = z
   .object({
+    language: z.enum(["auto", "zh", "en"]).default("auto"),
     lowQuotaThresholdPercent: z.number().min(1).max(95).default(10),
     quotaPollIntervalSec: z.number().int().min(10).max(3600).default(45),
     quotaCacheTtlSec: z.number().int().min(5).max(1800).default(30),
@@ -196,6 +197,7 @@ export interface StepRecord {
   diffPath: string;
   handoffPath?: string;
   changedFilesCount: number;
+  changedFiles?: string[];
 }
 
 export interface RelaySession {

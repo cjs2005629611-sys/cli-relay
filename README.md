@@ -21,11 +21,14 @@
 </h3>
 
 <p align="center">
-  <code>0 Tokens Overhead</code> &nbsp;·&nbsp; <code>&lt; 50ms Launch</code> &nbsp;·&nbsp; <code>12 Built-in CLIs</code> &nbsp;·&nbsp; <code>CLI → IDE/Web Clipboard [c]</code> &nbsp;·&nbsp; <code>27/27 CI Tests</code>
+  <code>0 Tokens Overhead</code> &nbsp;·&nbsp; <code>&lt; 50ms Launch</code> &nbsp;·&nbsp; <code>12 Built-in CLIs</code> &nbsp;·&nbsp; <code>EN / 中文 Auto-Locale</code> &nbsp;·&nbsp; <code>CLI → IDE/Web Clipboard [c]</code> &nbsp;·&nbsp; <code>31/31 CI Tests</code>
 </p>
 
 ```bash
-# Try it in 1 line (Node >= 22, zero C++ compiler needed):
+# Experience a 5-second offline HTTP 429 handoff demo (0 tokens, zero files written):
+npx github:cjs2005629611-sys/cli-relay demo
+
+# Or scan your real installed AI CLIs in 1 line (Node >= 22, zero C++ compiler):
 npx github:cjs2005629611-sys/cli-relay init
 ```
 
@@ -70,8 +73,9 @@ Double-click your desktop shortcut (`Codex CLI (Relay)`, `Antigravity CLI (Relay
   - No Windows Registry modifications, no drivers, no admin/UAC elevation, no Visual Studio / C++ compiler required (ships prebuilt `@lydell/node-pty` N-API ConPTY/PTY binaries).
   - Never writes a single file into your project repository (all archives live under `~/.cli-relay/sessions/`).
   - Never reads CLI credential files (`auth.json`, keychains, etc.).
-  - Automatically redacts **11 secret classes** (Bearer tokens, JWTs, `sk-*`, `AIza*`, AWS `AKIA*`, GitHub `ghp_`/`github_pat_`, Slack `xox*`, PEM private keys, `api_key`/`password`, URL basic auth) at linear $O(N)$ speed (~7 ms per 1 MB).
-- **Universal & Future-Proof**: Ships with 7 mainstream CLIs out of the box and supports any existing or future CLI by dropping a small JSON entry into `~/.cli-relay/adapters.json` — zero source code edits.
+  - Automatically redacts **16 secret classes** (Bearer tokens, JWTs, `sk-*`, `xai-*`, `gsk_*`, `hf_*`, `npm_*`, `glpat-*`, `AIza*`, AWS `AKIA*`, GitHub `ghp_`/`github_pat_`, Slack `xox*`, chunk-safe multi-line PEM private keys, `api_key`/`password`, URL basic auth) at linear $O(N)$ speed (~7 ms per 1 MB) — even when split across PTY read chunks.
+- **Bilingual Auto-Locale & Terminal Shell Hooks**: Automatically speaks English or Simplified Chinese based on your OS (`--lang en|zh` to override), and generates safe read-only wrappers for PowerShell, Bash, Zsh, and Fish (`cli-relay shell-init zsh`).
+- **Universal & Future-Proof**: Ships with **12 mainstream CLIs** out of the box and supports any existing or future CLI by dropping a small JSON entry into `~/.cli-relay/adapters.json` — zero source code edits.
 
 ---
 
@@ -123,12 +127,16 @@ flowchart LR
 **Option A — 1-line instant try / global install (recommended):**
 
 ```bash
+# 5-second offline demo (zero files touched)
+npx github:cjs2005629611-sys/cli-relay demo
+
 # Run immediately without cloning
 npx github:cjs2005629611-sys/cli-relay init
 
-# Or install globally so `cli-relay` works in every terminal
+# Or install globally for Desktop shortcuts OR terminal shell wrappers
 npm install -g github:cjs2005629611-sys/cli-relay
-cli-relay shortcut create
+cli-relay shortcut create        # Windows/macOS/Linux Desktop (Relay) icons
+eval "$(cli-relay shell-init zsh)" # Optional terminal wrappers (r-codex, r-claude, r-agy...)
 ```
 
 **Option B — Clone locally:**
@@ -150,15 +158,17 @@ Now just **double-click `Codex CLI (Relay)` / `Antigravity CLI (Relay)` / `Claud
 | Command | Description |
 |---|---|
 | `cli-relay init` | Initialize `~/.cli-relay/` config & run a 0-token system/CLI diagnostic |
+| `cli-relay demo [--non-interactive]` | 5-second offline 0-token walkthrough of HTTP 429 → redaction → switch/copy |
+| `cli-relay shell-init <powershell\|bash\|zsh\|fish> [--shadow]` | Print read-only terminal wrapper functions (`r-codex`, or opt-in `--shadow` aliases) |
 | `cli-relay doctor [--json]` | Check ConPTY health, detected CLIs, resolved binaries, and live quota |
 | `cli-relay status` | Quick overview of all registered CLIs and remaining quota |
 | `cli-relay adapters [list]` | List all 12 built-in + custom adapters, delivery modes, and quota probes |
 | `cli-relay shortcut create [cli...] [--dir <dir>] [--cwd <dir>] [--force]` | Create safe independent `(Relay)` shortcuts without altering originals |
 | `cli-relay shortcut remove [--dir <dir>]` | Cleanly remove all `(Relay)` shortcuts (never deletes original shortcuts) |
-| `cli-relay wrap <cli> [args...]` | Launch any CLI inside the transparent ConPTY/PTY wrapper |
+| `cli-relay wrap <cli> [--] [args...]` | Launch any CLI inside the transparent ConPTY/PTY wrapper |
 | `cli-relay run [--cli <id>] [--headless] "<task>"` | Run a task directly and pick the next CLI if a quota limit is hit |
-| `cli-relay handoff [--copy] ["<note>"]` | Package current workspace edits started *outside* `cli-relay` and hand off to any CLI or clipboard (`--copy`) |
-| `cli-relay resume [sessionId]` | Resume a previously paused handoff session with any chosen CLI |
+| `cli-relay handoff [--to <cli>] [--copy] ["<note>"]` | Package workspace edits (Git or non-Git) and switch directly (`--to`), pick in menu, or copy (`--copy`) |
+| `cli-relay resume [sessionId] [--to <cli>]` | Resume a previously paused handoff session with any chosen CLI |
 | `cli-relay watch [--interval-sec 60] [--once]` | Background quota guard with desktop notifications when `≤ threshold` |
 | `cli-relay config init \| show \| set <key> <value>` | Initialize, inspect, or update `~/.cli-relay/config.json` with schema validation |
 | `cli-relay sessions list \| show [id] \| export [id] [--copy] \| clean` | Inspect, export/copy to clipboard, or purge saved handoff bundles |
@@ -207,7 +217,7 @@ Edit `~/.cli-relay/config.json` (see [examples/config.example.json](./examples/c
 npm test
 ```
 
-The test suite covers **27 automated tests** (ConPTY end-to-end multi-hop handoff, Windows `.cmd` shim unwrapping, real `.lnk` verification with CJK/space paths, Git branch + breakpoint digest + unborn-HEAD/non-Git deltas, clipboard selector option, ReDoS performance regression, secret redaction, and full CLI subcommands). See [docs/AUDIT-AND-OPTIMIZATION-REPORT.md](./docs/AUDIT-AND-OPTIMIZATION-REPORT.md) for the full 3-round engineering audit.
+The test suite covers **31 automated tests** (ConPTY end-to-end multi-hop handoff, chunk-boundary-safe streaming secret redaction, bilingual auto-locale, interactive demo, shell-init wrappers, Windows `.cmd` shim unwrapping, real `.lnk` verification with CJK/space paths, Git rename/branch + breakpoint digest + unborn-HEAD/non-Git manual handoffs, clipboard selector option, ReDoS performance regression, and full CLI subcommands). See [docs/AUDIT-AND-OPTIMIZATION-REPORT.md](./docs/AUDIT-AND-OPTIMIZATION-REPORT.md) for the engineering audit.
 
 ---
 

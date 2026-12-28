@@ -15,6 +15,7 @@ import {
   saveSession,
   writeHandoffBundle,
 } from "./handoff.js";
+import { resolveLocale, t, type RelayLocale } from "./i18n.js";
 import { sendNonBlockingNotice, type NotifyOptions } from "./notify.js";
 import {
   checkPtyHealth,
@@ -55,6 +56,7 @@ export interface RelayDependencies {
   notify?: (opts: NotifyOptions) => void;
   copyClipboard?: (text: string) => Promise<ClipboardResult>;
   writeOut?: (text: string) => void;
+  locale?: RelayLocale;
   forcePty?: boolean;
   silentChild?: boolean;
   now?: () => number;
@@ -164,6 +166,7 @@ async function runSessionLoop(params: {
   const { deps, session, baseline, mode } = params;
   const relayHome = getRelayHome(deps.relayHome);
   const cfg = deps.config ?? loadConfig(relayHome);
+  const locale = deps.locale ?? resolveLocale({ configLanguage: cfg.language, env: deps.env });
   const write = deps.writeOut ?? ((s: string) => process.stdout.write(s));
   const notifyFn = deps.notify ?? sendNonBlockingNotice;
   const runProc = deps.runProcess ?? runCliProcess;
@@ -192,14 +195,25 @@ async function runSessionLoop(params: {
       : { found: false, command: currentCliId, prefixArgs: [], originalPath: null };
 
     if (!startAdapter || !startResolved.found) {
-      write(`\n✖ 未检测到已安装的 CLI：${currentCliId}，正在检测本机其他可用 CLI...\n`);
+      write(
+        t(
+          locale,
+          `\n✖ 未检测到已安装的 CLI：${currentCliId}，正在检测本机其他可用 CLI...\n`,
+          `\n✖ CLI not found on PATH: ${currentCliId}. Scanning other installed CLIs...\n`,
+        ),
+      );
       const detected = await detectAllAdapters(deps, { bypassCache: false });
       const choice = await promptCliSelection({
-        headline: `未在本机找到 ${currentCliId}，请选择其他已安装 CLI：`,
+        headline: t(
+          locale,
+          `未在本机找到 ${currentCliId}，请选择其他已安装 CLI：`,
+          `${currentCliId} was not found — pick another installed CLI:`,
+        ),
         candidates: detected,
         preferredOrder: cfg.preferredOrder,
         askLine: deps.askLine,
         writeOut: write,
+        locale,
       });
       if (choice.kind === "quit") {
         session.status = "aborted";
@@ -223,7 +237,13 @@ async function runSessionLoop(params: {
         now - cached.checkedAt <= cfg.quotaCacheTtlSec * 1000 &&
         cached.status === "known";
       if (!fresh && startAdapter.quotaProbe.kind !== "none" && mode === "interactive") {
-        write(`[cli-relay] 正在检查 ${startAdapter.id} 实时余量（0 Token）...\n`);
+        write(
+          t(
+            locale,
+            `[cli-relay] 正在检查 ${startAdapter.id} 实时余量（0 Token）...\n`,
+            `[cli-relay] Checking ${startAdapter.id} live quota (0 tokens)...\n`,
+          ),
+        );
       }
       const startQuota = fresh ? cached : await probeFn(startAdapter);
       if (!fresh && !(startQuota.status === "probe_error" && cached?.status === "known")) {
@@ -238,21 +258,36 @@ async function runSessionLoop(params: {
         startQuota.remainingPercent !== null &&
         startQuota.remainingPercent <= cfg.lowQuotaThresholdPercent
       ) {
-        write(`\n正在检查本机其他候选 CLI 实时余量...\n`);
+        write(
+          t(
+            locale,
+            `\n正在检查本机其他候选 CLI 实时余量...\n`,
+            `\nScanning live quota across other installed CLIs...\n`,
+          ),
+        );
         const detected = await detectAllAdapters(deps, { bypassCache: false });
         // Ensure the starting CLI reflects our freshly probed quota
         const patched = detected.map((d) =>
           d.adapter.id === currentCliId ? { ...d, quota: startQuota } : d,
         );
         const choice = await promptCliSelection({
-          headline: `⚠ ${currentCliId} 当前剩余额度约 ${startQuota.remainingPercent}%（≤ ${cfg.lowQuotaThresholdPercent}% 阈值）`,
-          subtitle: "任务尚未启动，你可以继续用它，或现在直接切换其他 CLI：",
+          headline: t(
+            locale,
+            `⚠ ${currentCliId} 当前剩余额度约 ${startQuota.remainingPercent}%（≤ ${cfg.lowQuotaThresholdPercent}% 阈值）`,
+            `⚠ ${currentCliId} remaining quota ~${startQuota.remainingPercent}% (<= ${cfg.lowQuotaThresholdPercent}% threshold)`,
+          ),
+          subtitle: t(
+            locale,
+            "任务尚未启动，你可以继续用它，或现在直接切换其他 CLI：",
+            "Task has not started yet — keep using it or switch now:",
+          ),
           currentCliId,
           allowContinueCurrent: true,
           candidates: patched,
           preferredOrder: cfg.preferredOrder,
           askLine: deps.askLine,
           writeOut: write,
+          locale,
         });
         if (choice.kind === "quit") {
           session.status = "aborted";
@@ -315,7 +350,11 @@ async function runSessionLoop(params: {
 
     if (mode === "interactive") {
       write(
-        `\n[cli-relay] 第 ${stepNumber} 棒启动 ${adapter.displayName}（目录：${session.cwd}；随时按 ${cfg.hotkeySwitch.toUpperCase()} 可安全打包现场并切换 CLI）\n`,
+        t(
+          locale,
+          `\n[cli-relay] 第 ${stepNumber} 棒启动 ${adapter.displayName}（目录：${session.cwd}；随时按 ${cfg.hotkeySwitch.toUpperCase()} 可安全打包现场并切换 CLI）\n`,
+          `\n[cli-relay] Step ${stepNumber}: launching ${adapter.displayName} (cwd: ${session.cwd}; press ${cfg.hotkeySwitch.toUpperCase()} anytime to pack & switch CLI)\n`,
+        ),
       );
     }
 
@@ -327,8 +366,16 @@ async function runSessionLoop(params: {
       probeFn,
       onLowQuota: (reading) => {
         notifyFn({
-          title: `CLI-Relay 低额度提醒 (${adapter.id})`,
-          message: `${adapter.id} 剩余额度约 ${reading.remainingPercent}%（≤ ${cfg.lowQuotaThresholdPercent}%）。当前任务继续运行不中断；如需提前换人可按 ${cfg.hotkeySwitch.toUpperCase()}。`,
+          title: t(
+            locale,
+            `CLI-Relay 低额度提醒 (${adapter.id})`,
+            `CLI-Relay Low Quota Alert (${adapter.id})`,
+          ),
+          message: t(
+            locale,
+            `${adapter.id} 剩余额度约 ${reading.remainingPercent}%（≤ ${cfg.lowQuotaThresholdPercent}%）。当前任务继续运行不中断；如需提前换人可按 ${cfg.hotkeySwitch.toUpperCase()}。`,
+            `${adapter.id} remaining quota ~${reading.remainingPercent}% (<= ${cfg.lowQuotaThresholdPercent}%). Active task keeps running; press ${cfg.hotkeySwitch.toUpperCase()} to switch anytime.`,
+          ),
           desktopEnabled: cfg.desktopNotifications,
         });
       },
@@ -353,8 +400,16 @@ async function runSessionLoop(params: {
         onLiveQuota: (reading) => poller.reportLiveReading(reading),
         onLiveExhaustionBanner: (match) => {
           notifyFn({
-            title: `CLI-Relay 检测到额度耗尽 (${adapter.id})`,
-            message: `${match.matchedLine ?? match.reason}。按 ${cfg.hotkeySwitch.toUpperCase()} 立即打包完整现场并选择下一个 CLI 接力。`,
+            title: t(
+              locale,
+              `CLI-Relay 检测到额度耗尽 (${adapter.id})`,
+              `CLI-Relay Quota Exhausted (${adapter.id})`,
+            ),
+            message: t(
+              locale,
+              `${match.matchedLine ?? match.reason}。按 ${cfg.hotkeySwitch.toUpperCase()} 立即打包完整现场并选择下一个 CLI 接力。`,
+              `${match.matchedLine ?? match.reason}. Press ${cfg.hotkeySwitch.toUpperCase()} to pack full context and pick the next CLI.`,
+            ),
             desktopEnabled: cfg.desktopNotifications,
           });
         },
@@ -412,6 +467,7 @@ async function runSessionLoop(params: {
       userInputLines: procRes.userInputLines,
       delta,
       redactSecrets: cfg.redactSecretsInLogs,
+      locale,
     });
 
     if (outcome === "completed") {
@@ -481,13 +537,31 @@ async function runSessionLoop(params: {
       };
     }
 
-    write("\n正在检测本机其他可用 CLI 与实时余量...\n");
+    write(
+      t(
+        locale,
+        "\n正在检测本机其他可用 CLI 与实时余量...\n",
+        "\nScanning installed candidate CLIs and live quota...\n",
+      ),
+    );
     const candidates = await detectAllAdapters(deps, { bypassCache: false });
     const headline =
       outcome === "exhausted"
-        ? `⚠ ${adapter.id} 触发额度耗尽/限流，已 0 Token 打包完整现场！`
-        : `🔄 已收到手动切换指令，${adapter.id} 完整现场已保存！`;
-    const subtitle = `交接单：${bundle.handoffPath}（变更文件 ${delta.changedFiles.length} 个）`;
+        ? t(
+            locale,
+            `⚠ ${adapter.id} 触发额度耗尽/限流，已 0 Token 打包完整现场！`,
+            `⚠ ${adapter.id} hit quota/rate limit — full context packed at 0 tokens!`,
+          )
+        : t(
+            locale,
+            `🔄 已收到手动切换指令，${adapter.id} 完整现场已保存！`,
+            `🔄 Manual switch requested — ${adapter.id} full context saved!`,
+          );
+    const subtitle = t(
+      locale,
+      `交接单：${bundle.handoffPath}（变更文件 ${delta.changedFiles.length} 个）`,
+      `Handoff: ${bundle.handoffPath} (${delta.changedFiles.length} changed files)`,
+    );
 
     const copyFn = deps.copyClipboard ?? copyToClipboard;
     const choice = await promptCliSelection({
@@ -501,14 +575,20 @@ async function runSessionLoop(params: {
       onCopyHandoff: () => copyFn(bundle.handoffMarkdown),
       askLine: deps.askLine,
       writeOut: write,
+      locale,
     });
 
     if (choice.kind === "quit") {
       session.status = "paused_for_resume";
       saveSession(session);
       write(
-        `\n[cli-relay] 已退出。完整交接单保留在：\n  ${bundle.handoffPath}\n` +
-          `随时可运行以下命令继续接力：\n  cli-relay resume ${session.id}\n`,
+        t(
+          locale,
+          `\n[cli-relay] 已退出。完整交接单保留在：\n  ${bundle.handoffPath}\n` +
+            `随时可运行以下命令继续接力：\n  cli-relay resume ${session.id}\n`,
+          `\n[cli-relay] Saved & exited. Full handoff preserved at:\n  ${bundle.handoffPath}\n` +
+            `Resume anytime with:\n  cli-relay resume ${session.id}\n`,
+        ),
       );
       return {
         status: "paused_for_resume",
@@ -533,6 +613,7 @@ async function runSessionLoop(params: {
       previousCliId: adapter.id,
       changedFiles: delta.changedFiles,
       maxInlinePromptChars: cfg.maxInlinePromptChars,
+      locale,
     });
 
     currentCliId = nextCliId;
@@ -559,10 +640,17 @@ export async function startRelay(
   const deps = opts.deps ?? {};
   const relayHome = getRelayHome(deps.relayHome);
   const cfg = deps.config ?? loadConfig(relayHome);
+  const locale = deps.locale ?? resolveLocale({ configLanguage: cfg.language, env: deps.env });
   const cwd = resolve(opts.cwd ?? process.cwd());
   const write = deps.writeOut ?? ((s: string) => process.stdout.write(s));
   if (opts.mode === "interactive") {
-    write(`[cli-relay] 正在准备 ${opts.cliId}（工作目录：${cwd}）...\n`);
+    write(
+      t(
+        locale,
+        `[cli-relay] 正在准备 ${opts.cliId}（工作目录：${cwd}）...\n`,
+        `[cli-relay] Preparing ${opts.cliId} (cwd: ${cwd})...\n`,
+      ),
+    );
   }
   const baseline = await captureWorkspaceBaseline(cwd, cfg.maxUntrackedFileBytes);
   const session = createSession({
@@ -580,25 +668,28 @@ export async function startRelay(
     mode: opts.mode,
     initialPrompt: opts.initialPrompt,
     extraArgs: opts.extraArgs,
-    deps,
+    deps: { ...deps, locale },
   });
 }
 
 /**
  * Manual handoff for work started outside cli-relay:
- * Scans current workspace changes (0 tokens), writes a complete handoff bundle,
- * prompts user to pick any installed CLI, and launches it cleanly in the same directory.
+ * Scans current workspace changes (0 tokens; including real files in non-Git projects),
+ * writes a complete handoff bundle, prompts user (or uses explicit targetCliId via `--to`),
+ * and launches the target CLI cleanly in the same directory.
  */
 export async function manualHandoffWorkspace(params: {
   cwd?: string;
   taskDescription: string;
   previousCliId?: string;
+  targetCliId?: string;
   mode?: "interactive" | "headless";
   deps?: RelayDependencies;
 }): Promise<RelayRunOutcome> {
   const deps = params.deps ?? {};
   const relayHome = getRelayHome(deps.relayHome);
   const cfg = deps.config ?? loadConfig(relayHome);
+  const locale = deps.locale ?? resolveLocale({ configLanguage: cfg.language, env: deps.env });
   const write = deps.writeOut ?? ((s: string) => process.stdout.write(s));
   const cwd = resolve(params.cwd ?? process.cwd());
   const mode = params.mode ?? "interactive";
@@ -607,6 +698,7 @@ export async function manualHandoffWorkspace(params: {
   const delta = await captureWorkspaceDelta(cwd, baseline, {
     maxUntrackedFileBytes: cfg.maxUntrackedFileBytes,
     redact: cfg.redactSecretsInLogs,
+    includeExistingFilesIfNonGit: true,
   });
   const session = createSession({
     cwd,
@@ -625,40 +717,76 @@ export async function manualHandoffWorkspace(params: {
     endedAt: nowIso,
     exitCode: null,
     outcome: "user_hotkey_switch",
-    exhaustionReason: "用户主动发起手动交接",
+    exhaustionReason: t(locale, "用户主动发起手动交接", "Manual workspace handoff"),
     rawOutput: "",
     delta,
     redactSecrets: cfg.redactSecretsInLogs,
+    locale,
   });
 
-  const candidates = await detectAllAdapters(deps, { bypassCache: true });
-  const copyFn = deps.copyClipboard ?? copyToClipboard;
-  const choice = await promptCliSelection({
-    headline: "📦 已打包当前工作区完整改动，请选择接棒 CLI：",
-    subtitle: `交接单：${bundle.handoffPath}（变更文件 ${delta.changedFiles.length} 个）`,
-    currentCliId: params.previousCliId,
-    allowContinueCurrent: false,
-    candidates,
-    preferredOrder: cfg.preferredOrder,
-    onCopyHandoff: () => copyFn(bundle.handoffMarkdown),
-    askLine: deps.askLine,
-    writeOut: write,
-  });
+  let chosenCliId: string;
+  if (params.targetCliId) {
+    const explicit = getAdapterById(params.targetCliId, relayHome, deps.extraAdapters);
+    if (!explicit) {
+      write(
+        t(
+          locale,
+          `\n✖ 未知的目标 CLI：${params.targetCliId}（请运行 cli-relay adapters 查看可用 ID）。\n`,
+          `\n✖ Unknown target CLI: ${params.targetCliId} (run \`cli-relay adapters\` to list valid IDs).\n`,
+        ),
+      );
+      session.status = "paused_for_resume";
+      saveSession(session);
+      return {
+        status: "error",
+        session,
+        hopsExecuted: 0,
+        lastCliId: params.targetCliId,
+        lastExitCode: 2,
+        latestHandoffPath: bundle.handoffPath,
+      };
+    }
+    chosenCliId = explicit.id;
+  } else {
+    const candidates = await detectAllAdapters(deps, { bypassCache: true });
+    const copyFn = deps.copyClipboard ?? copyToClipboard;
+    const choice = await promptCliSelection({
+      headline: t(
+        locale,
+        "📦 已打包当前工作区完整改动，请选择接棒 CLI：",
+        "📦 Full workspace changes packed — pick the next CLI:",
+      ),
+      subtitle: t(
+        locale,
+        `交接单：${bundle.handoffPath}（变更文件 ${delta.changedFiles.length} 个）`,
+        `Handoff: ${bundle.handoffPath} (${delta.changedFiles.length} files captured)`,
+      ),
+      currentCliId: params.previousCliId,
+      allowContinueCurrent: false,
+      candidates,
+      preferredOrder: cfg.preferredOrder,
+      onCopyHandoff: () => copyFn(bundle.handoffMarkdown),
+      askLine: deps.askLine,
+      writeOut: write,
+      locale,
+    });
 
-  if (choice.kind === "quit") {
-    session.status = "paused_for_resume";
-    saveSession(session);
-    return {
-      status: "paused_for_resume",
-      session,
-      hopsExecuted: 0,
-      lastCliId: params.previousCliId ?? "external",
-      lastExitCode: null,
-      latestHandoffPath: bundle.handoffPath,
-    };
+    if (choice.kind === "quit") {
+      session.status = "paused_for_resume";
+      saveSession(session);
+      return {
+        status: "paused_for_resume",
+        session,
+        hopsExecuted: 0,
+        lastCliId: params.previousCliId ?? "external",
+        lastExitCode: null,
+        latestHandoffPath: bundle.handoffPath,
+      };
+    }
+    chosenCliId = choice.cliId;
   }
 
-  const nextAdapter = getAdapterById(choice.cliId, relayHome, deps.extraAdapters)!;
+  const nextAdapter = getAdapterById(chosenCliId, relayHome, deps.extraAdapters)!;
   const continuation = buildContinuationPayload({
     adapter: nextAdapter,
     mode,
@@ -670,37 +798,47 @@ export async function manualHandoffWorkspace(params: {
     previousCliId: params.previousCliId ?? "external",
     changedFiles: delta.changedFiles,
     maxInlinePromptChars: cfg.maxInlinePromptChars,
+    locale,
   });
 
   return runSessionLoop({
     session,
     baseline,
-    startCliId: choice.cliId,
+    startCliId: chosenCliId,
     mode,
     initialPrompt: continuation.prompt,
     initialHandoffFilePath: continuation.handoffFilePath,
     alreadyPrechecked: true,
-    deps,
+    deps: { ...deps, locale },
   });
 }
 
 /**
  * Resume any saved/paused relay session from disk and let the user pick any target CLI.
+ * Reconstructs accurate changedFiles from recorded step metadata + live Git working tree.
  */
 export async function resumeSavedSession(params: {
   sessionId?: string;
+  targetCliId?: string;
   mode?: "interactive" | "headless";
   deps?: RelayDependencies;
 }): Promise<RelayRunOutcome> {
   const deps = params.deps ?? {};
   const relayHome = getRelayHome(deps.relayHome);
   const cfg = deps.config ?? loadConfig(relayHome);
+  const locale = deps.locale ?? resolveLocale({ configLanguage: cfg.language, env: deps.env });
   const write = deps.writeOut ?? ((s: string) => process.stdout.write(s));
   const mode = params.mode ?? "interactive";
 
   const session = findSession(params.sessionId, relayHome);
   if (!session || !session.latestHandoffPath) {
-    write("\n✖ 未找到可恢复的接力会话。\n");
+    write(
+      t(
+        locale,
+        "\n✖ 未找到可恢复的接力会话。\n",
+        "\n✖ No resumable relay session found.\n",
+      ),
+    );
     return {
       status: "error",
       session: null,
@@ -712,35 +850,78 @@ export async function resumeSavedSession(params: {
 
   const handoffMarkdown = readFileSync(session.latestHandoffPath, "utf8");
   const lastStep = session.steps.at(-1);
-  const candidates = await detectAllAdapters(deps, { bypassCache: true });
 
-  const copyFn = deps.copyClipboard ?? copyToClipboard;
-  const choice = await promptCliSelection({
-    headline: `🔁 恢复接力会话 ${session.id}（目录：${session.cwd}）`,
-    subtitle: `交接单：${session.latestHandoffPath}`,
-    candidates,
-    preferredOrder: cfg.preferredOrder,
-    onCopyHandoff: () => copyFn(handoffMarkdown),
-    askLine: deps.askLine,
-    writeOut: write,
-  });
+  let chosenCliId: string;
+  if (params.targetCliId) {
+    const explicit = getAdapterById(params.targetCliId, relayHome, deps.extraAdapters);
+    if (!explicit) {
+      write(
+        t(
+          locale,
+          `\n✖ 未知的目标 CLI：${params.targetCliId}\n`,
+          `\n✖ Unknown target CLI: ${params.targetCliId}\n`,
+        ),
+      );
+      return {
+        status: "error",
+        session,
+        hopsExecuted: 0,
+        lastCliId: params.targetCliId,
+        lastExitCode: 2,
+        latestHandoffPath: session.latestHandoffPath,
+      };
+    }
+    chosenCliId = explicit.id;
+  } else {
+    const candidates = await detectAllAdapters(deps, { bypassCache: true });
+    const copyFn = deps.copyClipboard ?? copyToClipboard;
+    const choice = await promptCliSelection({
+      headline: t(
+        locale,
+        `🔁 恢复接力会话 ${session.id}（目录：${session.cwd}）`,
+        `🔁 Resume relay session ${session.id} (cwd: ${session.cwd})`,
+      ),
+      subtitle: t(
+        locale,
+        `交接单：${session.latestHandoffPath}`,
+        `Handoff: ${session.latestHandoffPath}`,
+      ),
+      candidates,
+      preferredOrder: cfg.preferredOrder,
+      onCopyHandoff: () => copyFn(handoffMarkdown),
+      askLine: deps.askLine,
+      writeOut: write,
+      locale,
+    });
 
-  if (choice.kind === "quit") {
-    return {
-      status: "paused_for_resume",
-      session,
-      hopsExecuted: 0,
-      lastCliId: lastStep?.cliId ?? "",
-      lastExitCode: null,
-      latestHandoffPath: session.latestHandoffPath,
-    };
+    if (choice.kind === "quit") {
+      return {
+        status: "paused_for_resume",
+        session,
+        hopsExecuted: 0,
+        lastCliId: lastStep?.cliId ?? "",
+        lastExitCode: null,
+        latestHandoffPath: session.latestHandoffPath,
+      };
+    }
+    chosenCliId = choice.cliId;
   }
 
   const baseline = await captureWorkspaceBaseline(
     session.cwd,
     cfg.maxUntrackedFileBytes,
   );
-  const nextAdapter = getAdapterById(choice.cliId, relayHome, deps.extraAdapters)!;
+  // Preserve real changedFiles from last step + live Git dirty state (fixes hardcoded [] bug!)
+  const resumedFiles = new Set<string>(lastStep?.changedFiles ?? []);
+  if (baseline.isGit) {
+    const liveDelta = await captureWorkspaceDelta(session.cwd, baseline, {
+      maxUntrackedFileBytes: cfg.maxUntrackedFileBytes,
+      redact: cfg.redactSecretsInLogs,
+    });
+    for (const f of liveDelta.changedFiles) resumedFiles.add(f);
+  }
+
+  const nextAdapter = getAdapterById(chosenCliId, relayHome, deps.extraAdapters)!;
   const continuation = buildContinuationPayload({
     adapter: nextAdapter,
     mode,
@@ -750,19 +931,20 @@ export async function resumeSavedSession(params: {
     diffPath: lastStep?.diffPath ?? session.latestHandoffPath,
     cleanLogPath: lastStep?.cleanLogPath ?? session.latestHandoffPath,
     previousCliId: lastStep?.cliId ?? "previous",
-    changedFiles: [],
+    changedFiles: [...resumedFiles].sort(),
     maxInlinePromptChars: cfg.maxInlinePromptChars,
+    locale,
   });
 
   return runSessionLoop({
     session,
     baseline,
-    startCliId: choice.cliId,
+    startCliId: chosenCliId,
     mode,
     initialPrompt: continuation.prompt,
     initialHandoffFilePath: continuation.handoffFilePath,
     alreadyPrechecked: true,
-    deps,
+    deps: { ...deps, locale },
   });
 }
 
